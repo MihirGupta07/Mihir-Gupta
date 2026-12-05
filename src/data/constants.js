@@ -319,7 +319,7 @@ export const CONTACT_INFO = {
   email: "contact@mihirgupta.dev",
   phone: "",
   location: "Bengaluru, India",
-  availability: "Available for full-time roles",
+  availability: "Available for full-time SDE 2, Senior Software Engineer and Founding Engineer roles",
   response_time: "Usually responds within 24 hours",
 };
 

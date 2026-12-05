@@ -47,3 +47,73 @@ const out = readFileSync(file, 'utf8').replace('<div id="root"></div>', `<div id
 if (out === readFileSync(file, 'utf8')) throw new Error('#root placeholder not found in dist/index.html');
 writeFileSync(file, out);
 console.log(`prerender: injected ${html.length} chars into ${file}`);
+
+// llms-full.txt: every fact on the site as Markdown, regenerated from constants.js on each build.
+const P = C.PERSONAL_INFO;
+const md = (lines) => lines.filter((l) => typeof l === 'string').join('\n');
+const full = md([
+  `# ${P.name}`,
+  '',
+  `> ${P.title}. ${P.tagline}`,
+  '',
+  P.description,
+  '',
+  'Site: https://mihirgupta.dev (3D world by default; plain view at https://mihirgupta.dev/?classic). Short index: https://mihirgupta.dev/llms.txt',
+  '',
+  '## Contact',
+  '',
+  `- Email: ${C.CONTACT_INFO.email}`,
+  `- Location: ${C.CONTACT_INFO.location}`,
+  `- Availability: ${C.CONTACT_INFO.availability}`,
+  `- Response time: ${C.CONTACT_INFO.response_time}`,
+  ...Object.entries(C.SOCIAL_LINKS).filter(([k, v]) => v && k !== 'email').map(([k, v]) => `- ${{ github: 'GitHub', linkedin: 'LinkedIn' }[k] ?? k[0].toUpperCase() + k.slice(1)}: ${v}`),
+  '',
+  '## At a glance',
+  '',
+  ...C.STATS.map((s) => `- ${s.label}: ${s.value}`),
+  '',
+  '## Experience',
+  ...C.EXPERIENCE.flatMap((e) => [
+    '',
+    `### ${e.title}, ${e.company}`,
+    '',
+    `${e.period} · ${e.location}`,
+    e.description && `\n${e.description}`,
+    e.achievements?.length && '\n' + e.achievements.map((x) => `- ${x}`).join('\n'),
+  ]),
+  '',
+  '## Education',
+  '',
+  ...C.EDUCATION.map((e) => `- ${e.degree}, ${e.school} (${e.period}), ${e.location}`),
+  '',
+  '## Skills',
+  '',
+  ...Object.entries(C.SKILLS).map(([g, list]) => `- ${g.replace('_', ' ')}: ${list.map((s) => s.name).join(', ')}`),
+  '',
+  '## Projects',
+  ...C.PROJECTS.flatMap((p) => [
+    '',
+    `### ${p.title}`,
+    '',
+    p.description,
+    '',
+    `- Tech: ${p.technologies.join(', ')}`,
+    p.liveUrl ? `- Live: ${p.liveUrl}` : null,
+    p.githubUrl ? `- Source: ${p.githubUrl}` : null,
+  ]),
+  '',
+  '## Research',
+  ...C.RESEARCH.flatMap((r) => [
+    '',
+    `### ${r.title}`,
+    '',
+    `- Published in: ${r.publication}`,
+    `- Paper: ${r.url}`,
+    `- Keywords: ${r.keywords.join(', ')}`,
+    '',
+    r.abstract,
+  ]),
+  '',
+]);
+writeFileSync('dist/llms-full.txt', full);
+console.log(`prerender: wrote dist/llms-full.txt (${full.length} chars)`);
