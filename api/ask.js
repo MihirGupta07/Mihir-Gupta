@@ -4,7 +4,21 @@
 import { json, limited, ipOf } from './_lib.js';
 
 const BASE = () => (process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/$/, '');
-const MODEL = () => process.env.LLM_MODEL || 'llama-3.3-70b-versatile';
+// LLM_MODEL wins. Otherwise ask the provider what it serves and pick a capable chat model,
+// so a retired default can't take the Keeper down.
+const PREFER = [/gpt-oss-120b/, /llama.*70b/, /llama-4/, /qwen/, /gpt-oss/, /llama/];
+const NOT_CHAT = /whisper|tts|guard|embed|playai|orpheus|compound|prompt/i;
+let picked;
+async function model(key, fresh = false) {
+  if (process.env.LLM_MODEL) return process.env.LLM_MODEL;
+  if (picked && !fresh) return picked;
+  const r = await fetch(`${BASE()}/models`, { headers: { Authorization: `Bearer ${key}` } });
+  if (!r.ok) throw new Error(`models ${r.status}`);
+  const ids = ((await r.json()).data ?? []).map((m) => m.id).filter((id) => !NOT_CHAT.test(id));
+  picked = PREFER.map((re) => ids.find((id) => re.test(id))).find(Boolean) ?? ids[0];
+  console.log('ask: using model', picked);
+  return picked;
+}
 
 const PLACES = {
   about: "The Developer's Tower (story, philosophy, toolkit, education)",
@@ -53,11 +67,20 @@ export async function POST(req) {
     .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
   if (!messages.length || messages[messages.length - 1].role !== 'user') return json({ error: 'Ask a question first.' }, 400);
 
-  const r = await fetch(`${BASE()}/chat/completions`, {
+  const facts = await loadKnowledge(req);
+  const call = async (m) => fetch(`${BASE()}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL(), max_tokens: 400, temperature: 0.4, messages: [{ role: 'system', content: system(await loadKnowledge(req)) }, ...messages] }),
+    body: JSON.stringify({ model: m, max_tokens: 400, temperature: 0.4, messages: [{ role: 'system', content: system(facts) }, ...messages] }),
   });
+  let r;
+  try {
+    r = await call(await model(key));
+    if (r.status === 404 && !process.env.LLM_MODEL) r = await call(await model(key, true)); // cached pick was retired
+  } catch (e) {
+    console.error('ask: provider unreachable', e.message);
+    return json({ error: 'The Keeper has gone quiet. Try again in a moment.' }, 502);
+  }
   if (!r.ok) {
     console.error('ask: LLM error', r.status, (await r.text()).slice(0, 300));
     return json({ error: 'The Keeper has gone quiet. Try again in a moment.' }, 502);
