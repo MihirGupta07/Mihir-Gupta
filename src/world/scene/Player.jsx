@@ -97,7 +97,7 @@ export default function Player() {
       const k = e.key.toLowerCase();
       // Space still presses a button reached by keyboard, and the one in the controls dialog
       if (k === ' ' && (getState().onboarding || e.target.matches?.('button:focus-visible'))) return;
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'c', 'q'].includes(k) && !getState().panel) {
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'control', 'c'].includes(k) && !getState().panel) {
         keys.current.add(k);
         // stray Ctrl+A/S/D while flying would select all, save or bookmark; browsers never let a page stop Ctrl+W
         if (k.startsWith('arrow') || k === ' ' || (e.ctrlKey && 'asd'.includes(k))) e.preventDefault();
@@ -164,7 +164,7 @@ export default function Player() {
     const len = Math.max(1, Math.hypot(ix, iz)); // caps diagonals; a half-pushed stick walks at half speed
     vel.current.x = damp(vel.current.x, wantX / len, 6, dt);
     vel.current.z = damp(vel.current.z, wantZ / len, 6, dt);
-    const lift = THREE.MathUtils.clamp((k.has(' ') ? 1 : 0) - (k.has('c') || k.has('q') ? 1 : 0) + rig.lift, -1, 1);
+    const lift = THREE.MathUtils.clamp((k.has(' ') ? 1 : 0) - (k.has('control') || k.has('c') ? 1 : 0) + rig.lift, -1, 1);
     vel.current.y = damp(vel.current.y, lift * speed * 0.8, 6, dt);
 
     const p = rig.pos;

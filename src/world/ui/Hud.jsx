@@ -190,7 +190,7 @@ function Onboarding() {
       <h2 id="onboard-t">How to explore</h2>
       <dl>
         <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</dt><dd>Move. Hold <kbd>Shift</kbd> to go faster</dd></div>
-        <div><dt><kbd>Space</kbd> / <kbd>C</kbd> or <kbd>Q</kbd></dt><dd>Fly up / down. On a phone, use the arrow buttons</dd></div>
+        <div><dt><kbd>Space</kbd> / <kbd>Ctrl</kbd> or <kbd>C</kbd></dt><dd>Fly up / down. On a phone, use the arrow buttons</dd></div>
         <div><dt>Drag</dt><dd>Look around</dd></div>
         <div><dt>Scroll / pinch</dt><dd>Move the camera closer or farther</dd></div>
         <div><dt>Click</dt><dd>Travel to any landmark or spot on the ground</dd></div>
