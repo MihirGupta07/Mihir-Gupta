@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { PerformanceMonitor, useGLTF } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
@@ -10,7 +11,10 @@ import Embers from './Embers';
 import Landmarks from './Landmarks';
 import Atmosphere from './Atmosphere';
 import Player from './Player';
-import { rig, setState } from '../store';
+import Wildlife from './Wildlife';
+import Rings from './Rings';
+import Lanterns from './Lanterns';
+import { rig, setState, getState } from '../store';
 import { MODELS } from '../assets/manifest';
 
 // start fetching every GLB at import time, not when its component first mounts
@@ -18,13 +22,16 @@ Object.values(MODELS).forEach((url) => useGLTF.preload(url));
 
 // Low sunset key light from the north (behind the world, so every silhouette gets a warm rim),
 // cool sky fill from the south. Both rise out of darkness during the intro.
+const DUSK_FOG = new THREE.Color('#6A5778'), NIGHT_FOG = new THREE.Color('#1B1C3A');
 function Lights({ shadows }) {
   const sun = useRef(), fill = useRef(), hemi = useRef();
-  useFrame(() => {
-    const k = Math.min(1, rig.intro * 1.3);
-    if (sun.current) sun.current.intensity = 2.4 * k;
-    if (fill.current) fill.current.intensity = 0.55 * k;
-    if (hemi.current) hemi.current.intensity = 0.15 + 0.85 * k;
+  useFrame(({ scene }, dt) => {
+    rig.night = THREE.MathUtils.damp(rig.night, getState().night ? 1 : 0, 1.5, dt);
+    const k = Math.min(1, rig.intro * 1.3), n = rig.night;
+    if (sun.current) sun.current.intensity = 2.4 * k * (1 - n * 0.8);
+    if (fill.current) fill.current.intensity = 0.55 * k * (1 + n * 0.4);
+    if (hemi.current) hemi.current.intensity = (0.15 + 0.85 * k) * (1 - n * 0.55);
+    scene.fog?.color.lerpColors(DUSK_FOG, NIGHT_FOG, n);
   });
   return (
     <>
@@ -61,6 +68,9 @@ export default function World({ quality }) {
       <Suspense fallback={null}><Landmarks /></Suspense>
       <Suspense fallback={null}><Atmosphere quality={quality} /></Suspense>
       <Suspense fallback={null}><Ready /></Suspense>
+      <Wildlife />
+      <Rings />
+      <Lanterns />
       <Player />
       {high && (
         <EffectComposer multisampling={4}>

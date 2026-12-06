@@ -1,11 +1,13 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useAnimations, useGLTF } from '@react-three/drei';
-import { rig, getState, setState } from '../store';
+import { Html, useAnimations, useGLTF } from '@react-three/drei';
+import { EXPERIENCE, PERSONAL_INFO } from '@/data/constants';
+import { rig, getState, setState, unlocked } from '../store';
+import { TOUR_STOPS } from '../actions';
 import { interact } from '../actions';
 import { MODELS } from '../assets/manifest';
-import { groundAt, COLLIDERS, WORLD_RADIUS, PEDESTALS, ISLANDS, destById, SECRET } from '../data';
+import { groundAt, COLLIDERS, WORLD_RADIUS, PEDESTALS, ISLANDS, destById, SECRET, KEEPER, islandById } from '../data';
 
 const damp = THREE.MathUtils.damp;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -25,6 +27,7 @@ const MAX_ALTITUDE = 70;
 const MIN_ALTITUDE = -12; // never drops into the clouds
 
 function nearbyAt(x, z) {
+  if (Math.hypot(x - KEEPER.x, z - KEEPER.z) < 4) return { kind: 'keeper', id: 'ask', name: 'The Keeper', color: '#9FE8FF' };
   for (const p of PEDESTALS) {
     if (Math.hypot(x - p.x, z - p.z) < 4.2) return { kind: 'project', id: p.slug, name: p.project.title, color: p.color };
   }
@@ -194,12 +197,24 @@ export default function Player() {
     }
     lastPos.current.copy(p);
     rig.moving = rig.travel !== null || vel.current.length() > 0.5;
-    if (light.current) light.current.intensity = 14 + rig.pulse * 40;
+    if (light.current) {
+      light.current.intensity = 14 + rig.pulse * 40;
+      light.current.color.set(unlocked('gold') ? '#FFD27A' : '#A8E4FF');
+    }
 
     // ---- proximity
     const n = nearbyAt(p.x, p.z);
     const cur = getState().nearby;
     if ((n?.id ?? null) !== (cur?.id ?? null)) setState({ nearby: n });
+
+    // ---- Citadel: altitude beside it scrubs through the career, oldest role at the bottom
+    const ci = islandById.citadel;
+    let climb = null;
+    if (!panel && Math.hypot(p.x - ci.x, p.z - ci.z) < ci.r + 6) {
+      const k = Math.floor((p.y - ci.y - 1.4) / 3);
+      climb = EXPERIENCE[Math.max(0, EXPERIENCE.length - 1 - Math.max(0, k))].id;
+    }
+    if (climb !== getState().climb) setState({ climb, focus: climb });
 
     // ---- camera
     const { off, want, tgt, dir, ray } = tmp;
@@ -246,11 +261,83 @@ export default function Player() {
   });
 
   return (
-    <group ref={wisp}>
-      <Suspense fallback={null}><Allay /></Suspense>
-      <pointLight ref={light} color="#A8E4FF" distance={14} decay={1.6} position-y={2.6} />
-    </group>
+    <>
+      <group ref={wisp}>
+        <Suspense fallback={null}><Allay /></Suspense>
+        <pointLight ref={light} color="#A8E4FF" distance={14} decay={1.6} position-y={2.6} />
+        <Chatter />
+      </group>
+      <Sparkles />
+    </>
   );
+}
+
+// Stand still for a while and the allay pipes up with a hint (and a little spin).
+function hint() {
+  const { visited, embers } = getState();
+  const next = TOUR_STOPS.find((id) => !visited.includes(id));
+  const lines = [
+    next && `psst, ${destById[next].name} is that way. Follow the embers`,
+    embers < 5 && 'collect 5 embers, something nice happens',
+    embers >= 5 && embers < 10 && `${10 - embers} more embers and a hidden bridge appears`,
+    !visited.includes(SECRET.id) && 'something glows far to the west…',
+    `the Keeper on the Landing answers questions about ${PERSONAL_INFO.name.split(' ')[0]}`,
+    'fly through the rings near the Landing and I’ll time you',
+    'leave a lantern for the next visitor. Press L',
+  ].filter(Boolean);
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+
+function Chatter() {
+  const [line, setLine] = useState(null);
+  const idle = useRef(0);
+  useFrame((_, dt) => {
+    const { phase, panel } = getState();
+    if (phase !== 'explore' || panel || rig.moving) { idle.current = 0; if (line && rig.moving) setLine(null); return; }
+    idle.current += dt;
+    if (idle.current > 10 && !line) { setLine(hint()); rig.spin = 1; }
+    if (idle.current > 17 && line) { setLine(null); idle.current = -8; } // pause before the next one
+  });
+  if (!line) return null;
+  return (
+    <Html position-y={3.4} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none' }}>
+      <p className="allay-bubble">{line}</p>
+    </Html>
+  );
+}
+
+// Unlocked at 5 embers: a fading trail of light behind the allay.
+const TRAIL = 40;
+function Sparkles() {
+  const mesh = useRef();
+  const o = useMemo(() => new THREE.Object3D(), []);
+  const pts = useMemo(() => Array.from({ length: TRAIL }, () => ({ p: new THREE.Vector3(), age: 1 })), []);
+  const head = useRef(0), last = useRef(new THREE.Vector3());
+  const geo = useMemo(() => new THREE.OctahedronGeometry(0.09, 0), []);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 2.6, 3.2), toneMapped: false }), []);
+  useFrame((_, dt) => {
+    const m = mesh.current;
+    if (!m) return;
+    const on = unlocked('trail');
+    m.visible = on;
+    if (!on) return;
+    mat.color.setRGB(...(unlocked('gold') ? [3.2, 2.4, 1] : [1.6, 2.6, 3.2]));
+    if (rig.pos.distanceTo(last.current) > 0.35) {
+      last.current.copy(rig.pos);
+      const s = pts[head.current++ % TRAIL];
+      s.p.set(rig.pos.x + (Math.random() - 0.5) * 0.5, rig.pos.y + 0.2 + (Math.random() - 0.5) * 0.5, rig.pos.z + (Math.random() - 0.5) * 0.5);
+      s.age = 0;
+    }
+    pts.forEach((s, i) => {
+      s.age = Math.min(1, s.age + dt * 0.9);
+      o.position.copy(s.p); o.position.y -= s.age * 0.6;
+      o.scale.setScalar(1 - s.age);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  });
+  return <instancedMesh ref={mesh} args={[geo, mat, TRAIL]} frustumCulled={false} />;
 }
 
 
@@ -265,12 +352,20 @@ function Allay() {
     if (m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
     m.emissive = new THREE.Color('#9FDcff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.18; // allays glow, faintly
   }), [scene]);
-  useFrame(() => {
+  const root = useRef();
+  useFrame((_, dt) => {
+    const gold = unlocked('gold');
+    if (gold !== root.gold) {
+      root.gold = gold;
+      scene.traverse((o) => { if (o.isMesh) { o.material.emissive.set(gold ? '#FFD27A' : '#9FDcff'); o.material.emissiveIntensity = gold ? 0.45 : 0.18; } });
+    }
+    rig.spin = Math.max(0, (rig.spin ?? 0) - dt * 1.2);
+    if (root.current) root.current.rotation.y = (1 - rig.spin) * Math.PI * 2 * (rig.spin > 0 ? 1 : 0);
     const name = rig.moving ? 'animation.master_galanodels_allay.fly' : 'animation.master_galanodels_allay.idle';
     if (playing.current === name) return;
     actions[playing.current]?.fadeOut(0.3);
     actions[name]?.reset().fadeIn(0.3).play();
     playing.current = name;
   });
-  return <primitive object={scene} scale={1.6} position-y={-0.75} />;
+  return <group ref={root}><primitive object={scene} scale={1.6} position-y={-0.75} /></group>;
 }

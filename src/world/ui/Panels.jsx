@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUpRight, ArrowLeft, ArrowRight, Copy, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { PERSONAL_INFO, SOCIAL_LINKS, SKILLS, STATS, EXPERIENCE, EDUCATION, RESEARCH, CONTACT_INFO, PROJECTS } from '@/data/constants';
-import { useWorld, setState } from '../store';
+import { useWorld, setState, getState } from '../store';
 import { destById, PEDESTALS, pedestalBySlug, SECRET } from '../data';
-import { closePanel, openPanel, travelToProject } from '../actions';
+import { closePanel, openPanel, travelTo, travelToProject } from '../actions';
 
 const Ext = ({ href, children, className = 'pl-link' }) =>
   href ? <a className={className} href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={14} aria-hidden /></a> : null;
@@ -172,7 +172,111 @@ function Darkroom() {
   );
 }
 
-const TITLES = { about: 'About', projects: 'Selected projects', experience: 'Experience', research: 'Research', contact: 'Contact', darkroom: 'A different dimension' };
+// ---- The Keeper: questions answered by an LLM grounded on llms-full.txt (see api/ask.js)
+const FIRST = PERSONAL_INFO.name.split(' ')[0];
+const STARTERS = [`What does ${FIRST} build?`, 'Show me the best project', `Is ${FIRST} open to new roles?`, 'What research is published?'];
+const GO = /\[\[go:([a-z0-9-]+)\]\]/g;
+const placeName = (id) => destById[id]?.name ?? (id === SECRET.id ? SECRET.name : pedestalBySlug[id]?.project.title);
+const goTo = (id) => (pedestalBySlug[id] ? travelToProject(id) : travelTo(id));
+
+function Ask() {
+  const chat = useWorld((s) => s.chat);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef();
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [chat.length, busy]);
+  const send = async (q) => {
+    q = q.trim().slice(0, 500);
+    if (!q || busy) return;
+    const history = [...getState().chat, { role: 'user', content: q }];
+    setState({ chat: history });
+    setText('');
+    setBusy(true);
+    try {
+      const r = await fetch('/api/ask', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: history.filter((m) => !m.error).slice(-10).map(({ role, content }) => ({ role, content })) }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error);
+      const go = [...new Set([...data.reply.matchAll(GO)].map((m) => m[1]).filter(placeName))];
+      setState({ chat: [...getState().chat, { role: 'assistant', content: data.reply.replace(GO, '').trim(), go }] });
+    } catch (e) {
+      setState({ chat: [...getState().chat, { role: 'assistant', error: true, content: e.message || 'The Keeper has gone quiet. Try again in a moment.' }] });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="pl-lead">A spirit who has read everything about {FIRST}: work, projects, papers. Ask it anything.</p>
+      <div className="chat" aria-live="polite">
+        {chat.length === 0 && (
+          <div className="chat__starters">{STARTERS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>
+        )}
+        {chat.map((m, k) => (
+          <div key={k} className={`chat__msg chat__msg--${m.role === 'user' ? 'you' : 'keeper'}`}>
+            {m.content}
+            {m.go?.length > 0 && (
+              <div className="chat__go">{m.go.map((id) => <button key={id} className="pl-btn" onClick={() => goTo(id)}>Show me {placeName(id)}</button>)}</div>
+            )}
+          </div>
+        ))}
+        {busy && <div className="chat__msg chat__msg--keeper">…</div>}
+        <span ref={end} />
+      </div>
+      <form className="chat__form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Ask the Keeper…" aria-label="Your question" />
+        <button className="pl-btn" disabled={busy}>Ask</button>
+      </form>
+    </>
+  );
+}
+
+// ---- Guestbook: leave a lantern that drifts over the world (see api/guestbook.js)
+function Guestbook() {
+  const notes = useWorld((s) => s.lanterns);
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!message.trim() || busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch('/api/guestbook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, message }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'Could not light it. Try again later.');
+      setState({ lanterns: [data.note, ...getState().lanterns] });
+      toast.success('Your lantern is drifting up. Look around!');
+      closePanel();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="pl-lead">Leave a short note for whoever visits next. It becomes a lantern drifting over the archipelago.</p>
+      <form className="gb__form" onSubmit={submit}>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Your name (optional)" aria-label="Your name" />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} required placeholder="Say something kind…" aria-label="Your note" />
+        <span className="gb__count">{message.length} / 140</span>
+        <button className="pl-btn" disabled={busy || !message.trim()}>Light a lantern</button>
+      </form>
+      {notes.length > 0 && <h3 className="pl-h3">Lanterns in the sky</h3>}
+      <ul className="gb__list">
+        {notes.slice(0, 30).map((n) => (
+          <li key={n.id}><p className="pl-body">{n.message}</p><p className="pl-meta">{n.name || 'A passing visitor'}{n.at && ` · ${new Date(n.at).toLocaleDateString()}`}</p></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const TITLES = { about: 'About', projects: 'Selected projects', experience: 'Experience', research: 'Research', contact: 'Contact', darkroom: 'A different dimension', ask: 'Ask the Keeper', guestbook: 'Guestbook' };
+const EXTRA = { ask: { name: 'The Keeper', color: '#9FE8FF' }, guestbook: { name: 'Lanterns', color: '#FFB45A' } };
 
 export default function Panel() {
   const panel = useWorld((s) => s.panel);
@@ -196,7 +300,7 @@ export default function Panel() {
     returnFocus.current = null;
   }, [type]);
 
-  const dest = type === 'darkroom' ? SECRET : destById[type];
+  const dest = type === 'darkroom' ? SECRET : destById[type] ?? EXTRA[type];
   const project = type === 'projects' && slug ? pedestalBySlug[slug] : null;
   const color = project?.color ?? dest?.color ?? '#FFCF7A';
   const title = project ? project.project.title : TITLES[type];
@@ -229,6 +333,8 @@ export default function Panel() {
             {type === 'research' && <Research />}
             {type === 'contact' && <Contact />}
             {type === 'darkroom' && <Darkroom />}
+            {type === 'ask' && <Ask />}
+            {type === 'guestbook' && <Guestbook />}
           </div>
         </motion.aside>
       )}

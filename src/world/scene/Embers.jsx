@@ -3,7 +3,8 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BRIDGES, ISLANDS, islandById, destById } from '../data';
 import { TOUR_STOPS } from '../actions';
-import { rig, setState, useWorld } from '../store';
+import toast from 'react-hot-toast';
+import { rig, setState, getState, useWorld, UNLOCKS } from '../store';
 
 const MAX = 48;
 const LINKED = new Set(BRIDGES.flat());
@@ -78,7 +79,10 @@ export default function Embers() {
       if (g === 0 && Math.hypot(rig.pos.x - p.x, rig.pos.z - p.z) < 1.8 && Math.abs(rig.pos.y - p.y) < 3) {
         got.current[i] = 1e-3;
         rig.pulse = Math.min(1, rig.pulse + 0.35);
-        setState((s) => ({ embers: (s.embers ?? 0) + 1 }));
+        const n = getState().embers + 1;
+        setState({ embers: n });
+        const u = UNLOCKS.find(([at]) => at === n);
+        if (u) { toast(`✦ ${n} embers — ${u[2]}`, { duration: 5000 }); rig.pathPulse = 1; }
       }
       if (got.current[i] > 0) got.current[i] = Math.min(1, got.current[i] + dt * 3); // rise and shrink away
       const k = got.current[i] ?? 0;
@@ -91,6 +95,7 @@ export default function Embers() {
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
+    rig.trail = pts.filter((_, i) => !got.current[i]);
   });
 
   return <instancedMesh ref={mesh} args={[geo, mat, MAX]} frustumCulled={false} />;

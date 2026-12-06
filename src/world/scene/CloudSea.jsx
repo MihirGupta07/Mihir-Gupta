@@ -14,12 +14,12 @@ export default function CloudSea() {
     }) : null;
     return new THREE.ShaderMaterial({
       depthWrite: true, fog: false, toneMapped: false,
-      uniforms: { uTime: { value: 0 }, uReveal: { value: 0 }, uMap: { value: map }, uHasMap: { value: map ? 1 : 0 } },
+      uniforms: { uTime: { value: 0 }, uReveal: { value: 0 }, uNight: { value: 0 }, uMap: { value: map }, uHasMap: { value: map ? 1 : 0 } },
       vertexShader: /* glsl */ `
         varying vec3 vWorld;
         void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uReveal, uHasMap; uniform sampler2D uMap; varying vec3 vWorld;
+        uniform float uTime, uReveal, uHasMap, uNight; uniform sampler2D uMap; varying vec3 vWorld;
         ${NOISE}${SKY}
         void main(){
           vec2 p = vWorld.xz * 0.011 + vec2(uTime * 0.006, uTime * 0.003);
@@ -34,6 +34,7 @@ export default function CloudSea() {
           if (uHasMap > 0.5) col *= texture2D(uMap, vWorld.xz * 0.0035 + uTime * 0.002).rgb * 1.6;
           float dist = length(vWorld.xz - cameraPosition.xz);
           col = mix(col, skyColor(hz) * 0.92, smoothstep(140.0, 1100.0, dist));
+          col = mix(col, col * vec3(0.24, 0.28, 0.52), uNight);
           gl_FragColor = vec4(toLinear(col) * uReveal, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -42,6 +43,7 @@ export default function CloudSea() {
 
   useFrame((_, dt) => {
     material.uniforms.uTime.value += dt;
+    material.uniforms.uNight.value = rig.night;
     material.uniforms.uReveal.value = 0.06 + 0.94 * Math.min(1, rig.intro * 1.4);
   });
 

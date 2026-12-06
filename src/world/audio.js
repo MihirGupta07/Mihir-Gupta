@@ -64,3 +64,21 @@ export function setAudio(on) {
   if (on) ctx.resume();
   master.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, 0.6);
 }
+
+// A soft bell (bridge slabs, rings). Goes through master, so it's silent while sound is off.
+export function pluck(freq, vol = 0.18) {
+  if (!ctx || ctx.state !== 'running') return;
+  const t = ctx.currentTime;
+  for (const [mult, v] of [[1, vol], [2.01, vol * 0.25]]) {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = freq * mult;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + 1.5);
+  }
+}

@@ -1,7 +1,7 @@
 // Navigation verbs shared by the scene, HUD, minimap and keyboard.
 import * as THREE from 'three';
 import { getState, setState, rig, markVisited } from './store';
-import { destById, islandById, approachPoint, groundAt, pedestalBySlug, SECRET } from './data';
+import { destById, islandById, approachPoint, groundAt, pedestalBySlug, SECRET, KEEPER } from './data';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -59,7 +59,7 @@ export function closePanel() {
 
 export function panelFromHash() {
   const [type, slug] = location.hash.slice(1).split('/');
-  const valid = ['about', 'projects', 'experience', 'research', 'contact', 'darkroom'];
+  const valid = ['about', 'projects', 'experience', 'research', 'contact', 'darkroom', 'ask', 'guestbook'];
   return valid.includes(type) ? { type, slug } : null;
 }
 
@@ -78,3 +78,21 @@ export function tourGo(k) {
   setState({ tourStep: k, panel: null, onboarding: false });
   travelTo(TOUR[k], false);
 }
+
+// Walk up to the Keeper on the Landing and open the chat.
+export function askKeeper() {
+  travelToPoint(KEEPER.x + 2.4, KEEPER.z + 2.4, KEEPER, () => openPanel('ask'));
+}
+
+// Guestbook notes for the lanterns. Offline or no backend: the sky just stays empty.
+export async function loadLanterns() {
+  try {
+    const r = await fetch('/api/guestbook');
+    if (r.ok) setState({ lanterns: (await r.json()).notes ?? [] });
+  } catch { /* nothing to show */ }
+}
+
+// Best ring-run time, kept in this browser.
+const BEST = 'mg-ring-best';
+export const bestTime = () => { try { return Number(localStorage.getItem(BEST)) || null; } catch { return null; } };
+export const saveBest = (t) => { try { localStorage.setItem(BEST, t.toFixed(2)); } catch { /* private mode */ } };

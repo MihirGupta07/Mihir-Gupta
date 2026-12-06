@@ -3,9 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { Html, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { EXPERIENCE, RESEARCH, PERSONAL_INFO } from '@/data/constants';
-import { islandById, destById, PEDESTALS, SECRET } from '../data';
+import { islandById, destById, PEDESTALS, SECRET, KEEPER } from '../data';
 import { rig, getState, useWorld } from '../store';
-import { travelTo, travelToProject } from '../actions';
+import { travelTo, travelToProject, askKeeper } from '../actions';
 import { assetUrl, MODELS } from '../assets/manifest';
 
 const srgb = (hex) => new THREE.Color().setStyle(hex, THREE.SRGBColorSpace);
@@ -113,13 +113,13 @@ const TOWER_SCALE = 0.33;
 
 function Tower() {
   const dest = destById.about;
-  const { i, glow, light } = useLandmark(dest);
+  const { i, glow, light, act } = useLandmark(dest);
   const m = mats();
   const crown = useRef();
   const face = Math.atan2(-i.x, -i.z);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     if (!crown.current) return;
-    crown.current.rotation.y = clock.elapsedTime * 0.12;
+    crown.current.rotation.y += dt * (0.12 + act.current * 1.4); // spins up to greet you
     crown.current.position.y = 37 + Math.sin(clock.elapsedTime * 0.6) * 0.4;
   });
   const segs = [3.8, 3.3, 2.8, 2.3, 1.8];
@@ -192,6 +192,11 @@ function Pedestal({ p, k, texture }) {
       holo.current.scale.setScalar(0.82 + a * 0.18);
     }
     screen.opacity = 0.35 + a * 0.65;
+    if (texture) { // up close the screenshot slowly pans, like a demo reel
+      const z = a * 0.22, t = clock.elapsedTime * 0.25 + p.angle;
+      texture.repeat.setScalar(1 - z);
+      texture.offset.set(z * (0.5 + 0.5 * Math.sin(t)), z * (0.5 + 0.5 * Math.cos(t * 0.8)));
+    }
     glow.emissiveIntensity = (0.8 + a * 3) * Math.min(1, rig.intro * 1.5);
     beam.opacity = 0.05 + a * 0.12;
   });
@@ -305,13 +310,16 @@ function Citadel() {
 
 function Observatory() {
   const dest = destById.research;
-  const { i, glow, light } = useLandmark(dest, { near: 12, far: 50 });
+  const { i, glow, light, act } = useLandmark(dest, { near: 12, far: 50 });
   const m = mats();
   const papers = useRef(), scope = useRef();
   const paperMat = useMemo(() => new THREE.MeshStandardMaterial({ color: srgb('#E8E2F5'), emissive: srgb('#B9A6FF'), emissiveIntensity: 0.5, transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false }), []);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     const t = clock.elapsedTime;
-    if (papers.current) papers.current.rotation.y = t * 0.15;
+    if (papers.current) { // the papers fan out and quicken as you approach
+      papers.current.rotation.y += dt * (0.15 + act.current * 0.6);
+      papers.current.scale.setScalar(1 + act.current * 0.25);
+    }
     if (scope.current) scope.current.rotation.y = Math.sin(t * 0.1) * 0.5;
   });
   return (
@@ -361,8 +369,8 @@ function Beacon() {
   const visited = useWorld((s) => s.visited.length);
   const beam = useMemo(() => beamMaterial(dest.color), [dest.color]);
   const pillar = useMemo(() => beamMaterial(dest.color), [dest.color]);
-  useFrame(({ clock }) => {
-    if (beamRef.current) beamRef.current.rotation.y = clock.elapsedTime * 0.35;
+  useFrame((_, dt) => {
+    if (beamRef.current) beamRef.current.rotation.y += dt * (0.35 + act.current * 0.9);
     const all = visited >= 5 ? 1 : 0; // every region discovered: the beacon flares
     // the lamp is at eye level on the island now: ease the sweep up close or it whites out the view
     beam.uniforms.uStrength.value = (0.35 - act.current * 0.25 + all * 0.15) * Math.min(1, rig.intro * 1.5);
@@ -565,9 +573,42 @@ function Darkroom() {
   );
 }
 
+// The Keeper: a small spirit on the Landing. Walk up (or click it) to ask about the person behind this world.
+const KEEPER_C = '#9FE8FF';
+function Keeper() {
+  const g = useRef(), r1 = useRef(), r2 = useRef();
+  const glow = useMemo(() => glowMat(KEEPER_C, 2), []);
+  const act = useRef(0);
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    act.current = damp(act.current, proximity(KEEPER.x, KEEPER.z, 4, 16), 3, dt);
+    if (g.current) {
+      g.current.position.y = 2.2 + Math.sin(t * 1.3) * 0.25;
+      g.current.rotation.y = Math.atan2(rig.pos.x - KEEPER.x, rig.pos.z - KEEPER.z); // turns to watch you
+    }
+    if (r1.current) r1.current.rotation.set(t * 0.9, t * 0.6, 0);
+    if (r2.current) r2.current.rotation.set(-t * 0.5, 0, t * 0.8);
+    glow.emissiveIntensity = (1.6 + act.current * 2.5 + Math.sin(t * 3) * 0.3) * Math.min(1, rig.intro * 1.5);
+  });
+  return (
+    <group position={[KEEPER.x, KEEPER.y, KEEPER.z]} {...clickable(askKeeper)}>
+      <mesh material={mats().bronze} position-y={0.25}><cylinderGeometry args={[0.9, 1.1, 0.5, 8]} /></mesh>
+      <group ref={g}>
+        <mesh material={glow}><icosahedronGeometry args={[0.55, 1]} /></mesh>
+        {[-0.18, 0.18].map((x) => <mesh key={x} position={[x, 0.08, 0.5]} material={mats().dark}><sphereGeometry args={[0.07, 8, 6]} /></mesh>)}
+        <mesh ref={r1} material={glow}><torusGeometry args={[0.95, 0.025, 6, 48]} /></mesh>
+        <mesh ref={r2} material={mats().bronze}><torusGeometry args={[1.15, 0.035, 6, 48]} /></mesh>
+      </group>
+      <pointLight color={KEEPER_C} position-y={2.2} intensity={10} distance={9} decay={1.6} />
+      <Label position={[0, 4.2, 0]} text="The Keeper" sub="Ask me anything" color={KEEPER_C} onSelect={askKeeper} near={10} far={40} />
+    </group>
+  );
+}
+
 export default function Landmarks() {
   return (
     <>
+      <Keeper />
       <Landing />
       <Tower />
       <Nexus />

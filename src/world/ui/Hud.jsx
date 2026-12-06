@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import posthog from 'posthog-js';
-import { ArrowDown, ArrowUp, Compass, HelpCircle, LayoutList, Map as MapIcon, Volume2, VolumeX } from 'lucide-react';
-import { PERSONAL_INFO } from '@/data/constants';
-import { useWorld, setState, getState, rig } from '../store';
-import { DESTINATIONS, ISLANDS, BRIDGES, islandById, destById, SECRET } from '../data';
-import { travelTo, openPanel, interact, tourGo, TOUR_STOPS } from '../actions';
+import { ArrowDown, ArrowUp, Compass, Flame, HelpCircle, LayoutList, Map as MapIcon, Maximize2, MessageCircle, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { PERSONAL_INFO, EXPERIENCE } from '@/data/constants';
+import { useWorld, setState, getState, rig, unlocked } from '../store';
+import { DESTINATIONS, ISLANDS, BRIDGES, SECRET_BRIDGE, RINGS, KEEPER, islandById, destById, SECRET, lanternSeat, lanternAt } from '../data';
+import { travelTo, travelToPoint, openPanel, interact, tourGo, TOUR_STOPS, askKeeper, bestTime } from '../actions';
 import { setAudio } from '../audio';
 import { CREDITS } from '../assets/manifest';
 
@@ -20,42 +20,165 @@ const startTour = () => {
 const MAP = { x0: -125, x1: 62, z0: -152, z1: 30 };
 const mx = (x) => x - MAP.x0;
 const mz = (z) => z - MAP.z0;
+const SHORT = { landing: 'Landing', tower: 'About', nexus: 'Projects', citadel: 'Experience', observatory: 'Research', beacon: 'Contact' };
 
-function Minimap() {
-  const marker = useRef();
+// One map, two sizes: the corner minimap, and the full map (M) where clicking anywhere flies you there.
+function MapSvg({ big }) {
+  const svg = useRef(), me = useRef(), embersPath = useRef(), ring = useRef(), lanternsPath = useRef();
   const visited = useWorld((s) => s.visited);
-  const open = useWorld((s) => s.map ?? true);
+  const bridge = useWorld((s) => unlocked('bridge', s.embers));
+  const race = useWorld((s) => s.race);
   useEffect(() => {
     let raf;
+    const v = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
     const tick = () => {
-      if (marker.current) marker.current.setAttribute('transform', `translate(${mx(rig.pos.x)} ${mz(rig.pos.z)}) rotate(${(-rig.yaw * 180) / Math.PI})`);
+      const notes = getState().lanterns.slice(0, 80);
+      lanternsPath.current?.setAttribute('d', notes.map((n, k) => {
+        const p = lanternAt(lanternSeat(n.id, k), rig.time, k, v);
+        return `M${mx(p.x).toFixed(1)} ${mz(p.z).toFixed(1)}h.01`;
+      }).join(''));
+      me.current?.setAttribute('transform', `translate(${mx(rig.pos.x)} ${mz(rig.pos.z)}) rotate(${(-rig.yaw * 180) / Math.PI})`);
+      embersPath.current?.setAttribute('d', rig.trail.map((p) => `M${mx(p.x).toFixed(1)} ${mz(p.z).toFixed(1)}h.01`).join(''));
+      const [x, , z] = RINGS[getState().race?.next ?? 0];
+      ring.current?.setAttribute('transform', `translate(${mx(x)} ${mz(z)})`);
       raf = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(raf);
   }, []);
+  const flyTo = (e) => {
+    if (!big) return;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current.getScreenCTM().inverse());
+    setState({ bigMap: false });
+    travelToPoint(pt.x + MAP.x0, pt.y + MAP.z0);
+  };
+  const go = (e, id) => { e.stopPropagation(); setState({ bigMap: false }); travelTo(id); };
+  const bridges = bridge ? [...BRIDGES, SECRET_BRIDGE] : BRIDGES;
+  return (
+    <svg ref={svg} viewBox={`0 0 ${MAP.x1 - MAP.x0} ${MAP.z1 - MAP.z0}`} onClick={flyTo} className={big ? 'map__svg map__svg--big' : 'map__svg'}>
+      <defs>
+        <radialGradient id="map-cone"><stop offset="0" stopColor="#fff8ea" stopOpacity="0.35" /><stop offset="1" stopColor="#fff8ea" stopOpacity="0" /></radialGradient>
+      </defs>
+      {bridges.map(([a, b]) => (
+        <line key={a + b} x1={mx(islandById[a].x)} y1={mz(islandById[a].z)} x2={mx(islandById[b].x)} y2={mz(islandById[b].z)} className={b === 'darkroom' ? 'minimap__path minimap__path--secret' : 'minimap__path'} />
+      ))}
+      {ISLANDS.map((i) => {
+        const d = DESTINATIONS.find((d) => d.island === i.id);
+        if (i.id === SECRET.island) {
+          const seen = visited.includes(SECRET.id) || bridge;
+          return seen
+            ? <g key={i.id} className="minimap__dest" onClick={(e) => go(e, SECRET.id)}><title>{SECRET.name}</title><circle cx={mx(i.x)} cy={mz(i.z)} r={i.r} fill={SECRET.color} opacity="0.8" /></g>
+            : <text key={i.id} x={mx(i.x)} y={mz(i.z) + 3} className="minimap__q">?</text>;
+        }
+        return (
+          <g key={i.id} className={d ? 'minimap__dest' : undefined} onClick={d ? (e) => go(e, d.id) : undefined}>
+            {d && <title>{d.name}</title>}
+            <circle cx={mx(i.x)} cy={mz(i.z)} r={i.r} fill={d ? d.color : '#5A5370'} opacity={d ? (visited.includes(d.id) ? 0.95 : 0.55) : 0.35} />
+            {d && visited.includes(d.id) && <circle cx={mx(i.x)} cy={mz(i.z)} r={i.r + 2} className="minimap__visited" />}
+            {big && d && <text x={mx(i.x)} y={mz(i.z) + i.r + 7} className="minimap__label">{SHORT[i.id]}</text>}
+          </g>
+        );
+      })}
+      <circle cx={mx(KEEPER.x)} cy={mz(KEEPER.z)} r="1.6" className="minimap__keeper"><title>The Keeper</title></circle>
+      <path ref={lanternsPath} className="minimap__lanterns" />
+      <path ref={embersPath} className="minimap__embers" />
+      <g ref={ring}><circle r="3" className={race ? 'minimap__ring minimap__ring--on' : 'minimap__ring'} /></g>
+      <g ref={me}>
+        <path d="M0 0 L-12 -26 A28 28 0 0 1 12 -26 Z" fill="url(#map-cone)" />
+        <path d="M0 -5 L3.6 4 L0 2.2 L-3.6 4 Z" className="minimap__me" />
+      </g>
+      <text x={MAP.x1 - MAP.x0 - 6} y="10" className="minimap__n">N</text>
+    </svg>
+  );
+}
+
+function Minimap() {
+  const open = useWorld((s) => s.map ?? true);
   if (!open) return null;
   return (
-    <div className="minimap" aria-hidden="true">
-      <svg viewBox={`0 0 ${MAP.x1 - MAP.x0} ${MAP.z1 - MAP.z0}`}>
-        {BRIDGES.map(([a, b]) => (
-          <line key={a + b} x1={mx(islandById[a].x)} y1={mz(islandById[a].z)} x2={mx(islandById[b].x)} y2={mz(islandById[b].z)} className="minimap__path" />
-        ))}
-        {ISLANDS.map((i) => {
-          const d = DESTINATIONS.find((d) => d.island === i.id);
-          if (i.id === SECRET.island) {
-            return visited.includes(SECRET.id)
-              ? <circle key={i.id} cx={mx(i.x)} cy={mz(i.z)} r={i.r} fill={SECRET.color} opacity="0.8" />
-              : <text key={i.id} x={mx(i.x)} y={mz(i.z) + 3} className="minimap__q">?</text>;
-          }
-          return (
-            <g key={i.id} className={d ? 'minimap__dest' : undefined} onClick={d ? () => travelTo(d.id) : undefined}>
-              <circle cx={mx(i.x)} cy={mz(i.z)} r={i.r} fill={d ? d.color : '#5A5370'} opacity={d ? (visited.includes(d.id) ? 0.95 : 0.55) : 0.35} />
-            </g>
-          );
-        })}
-        <g ref={marker}><path d="M0 -5 L3.6 4 L0 2.2 L-3.6 4 Z" className="minimap__me" /></g>
-      </svg>
+    <div className="minimap">
+      <MapSvg />
+      <button className="minimap__expand" onClick={() => setState({ bigMap: true })} aria-label="Open the full map (M)" title="Full map (M)"><Maximize2 size={13} /></button>
+    </div>
+  );
+}
+
+function BigMap() {
+  const open = useWorld((s) => s.bigMap);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => e.key === 'Escape' && setState({ bigMap: false });
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="bigmap" role="dialog" aria-label="Map" onClick={() => setState({ bigMap: false })}>
+      <div className="bigmap__card" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>The Archipelago</h2>
+          <button className="btn-text" onClick={() => setState({ bigMap: false })}>Close · Esc</button>
+        </header>
+        <MapSvg big />
+        <p className="bigmap__legend">
+          <span><i className="lg lg--me" /> You</span>
+          <span><i className="lg lg--ember" /> Embers</span>
+          <span><i className="lg lg--ring" /> Next ring</span>
+          <span><i className="lg lg--keeper" /> The Keeper</span>
+          <span><i className="lg lg--lantern" /> Lanterns</span>
+          <span>Click a place, or anywhere, to fly there</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Flying beside the Citadel: which chapter of the career you're level with.
+function ClimbCard() {
+  const id = useWorld((s) => (s.panel ? null : s.climb));
+  const e = EXPERIENCE.find((x) => x.id === id);
+  if (!e) return null;
+  const k = EXPERIENCE.indexOf(e);
+  return (
+    <div className="climb" style={{ '--c': destById.experience.color }} role="status">
+      <p className="tour__n">Chapter {EXPERIENCE.length - k} / {EXPERIENCE.length}</p>
+      <h2>{e.title}</h2>
+      <p>{e.company} · {e.period}</p>
+      <p className="climb__hint">{k > 0 ? 'Fly up (Space) for the next chapter' : 'The current chapter'} · <button className="btn-text" onClick={() => openPanel('experience')}>Read it all</button></p>
+    </div>
+  );
+}
+
+function RaceTimer() {
+  const race = useWorld((s) => s.race);
+  const t = useRef();
+  useEffect(() => {
+    if (!race) return;
+    let raf;
+    const tick = () => { if (t.current) t.current.textContent = `${(performance.now() / 1000 - race.start).toFixed(1)}s`; raf = requestAnimationFrame(tick); };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [race]);
+  const best = bestTime();
+  if (!race) return null;
+  return (
+    <p className="race" role="status">
+      Ring {race.next + 1} / {RINGS.length} · <span ref={t} />{best && <span className="race__best"> · best {best.toFixed(2)}s</span>}
+    </p>
+  );
+}
+
+function LanternCard() {
+  const note = useWorld((s) => s.lantern);
+  if (!note) return null;
+  return (
+    <div className="tour lantern-card" style={{ '--c': '#FFB45A' }} role="status">
+      <p className="tour__n">A lantern from {note.name || 'a passing visitor'}{note.at && ` · ${new Date(note.at).toLocaleDateString()}`}</p>
+      <p className="lantern-card__msg">{note.message}</p>
+      <div className="tour__actions">
+        <button className="btn-text" onClick={() => setState({ lantern: null })}>Let it drift</button>
+        <button className="btn-text" onClick={() => { setState({ lantern: null }); openPanel('guestbook'); }}>Leave your own</button>
+      </div>
     </div>
   );
 }
@@ -73,7 +196,8 @@ function Onboarding() {
         <div><dt>Drag</dt><dd>Look around</dd></div>
         <div><dt>Scroll / pinch</dt><dd>Move the camera closer or farther</dd></div>
         <div><dt>Click</dt><dd>Travel to any landmark or spot on the ground</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>Enter the place you are standing at</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Enter the place you are standing at, or talk to the Keeper</dd></div>
+        <div><dt><kbd>M</kbd> · <kbd>N</kbd> · <kbd>L</kbd></dt><dd>Full map · night sky · leave a lantern</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Close a panel and return to the world</dd></div>
       </dl>
       <p>Prefer to skip the walking? The bar at the top goes straight to every section.</p>
@@ -168,11 +292,14 @@ export default function Hud({ onClassic }) {
   const tourStep = useWorld((s) => s.tourStep);
   const visitedCount = useWorld((s) => s.visited.filter((v) => TOUR.includes(v)).length);
   const embers = useWorld((s) => s.embers);
+  const night = useWorld((s) => s.night);
 
   useEffect(() => {
     const onKey = (e) => {
       if (/INPUT|TEXTAREA/.test(e.target.tagName) || getState().phase !== 'explore') return;
-      if (e.key === 'm' || e.key === 'M') setState((s) => ({ map: !(s.map ?? true) }));
+      if (e.key === 'm' || e.key === 'M') setState((s) => ({ bigMap: !s.bigMap }));
+      if (e.key === 'n' || e.key === 'N') setState((s) => ({ night: !s.night }));
+      if ((e.key === 'l' || e.key === 'L') && !getState().panel) openPanel('guestbook');
       if (e.key === '?' || e.key === 'h') setState((s) => ({ onboarding: !s.onboarding }));
     };
     window.addEventListener('keydown', onKey);
@@ -200,7 +327,12 @@ export default function Hud({ onClassic }) {
         </nav>
         <div className="hud-tools">
           <button onClick={startTour} aria-label="Guided tour" title="Guided tour" aria-pressed={tourStep !== null}><Compass size={17} /></button>
-          <button onClick={() => setState((s) => ({ map: !(s.map ?? true) }))} aria-label="Toggle minimap (M)" title="Minimap (M)"><MapIcon size={17} /></button>
+          <button onClick={() => setState({ bigMap: true })} aria-label="Open the map (M)" title="Map (M)"><MapIcon size={17} /></button>
+          <button onClick={askKeeper} aria-label="Ask the Keeper a question" title="Ask the Keeper"><MessageCircle size={17} /></button>
+          <button onClick={() => openPanel('guestbook')} aria-label="Leave a lantern (L)" title="Guestbook (L)"><Flame size={17} /></button>
+          <button onClick={() => setState({ night: !night })} aria-label={night ? 'Switch to dusk (N)' : 'Switch to night (N)'} title="Day / night (N)" aria-pressed={night}>
+            {night ? <Moon size={17} /> : <Sun size={17} />}
+          </button>
           <button onClick={toggleAudio} aria-label={audio ? 'Mute ambient sound' : 'Play ambient sound'} title="Sound" aria-pressed={audio}>
             {audio ? <Volume2 size={17} /> : <VolumeX size={17} />}
           </button>
@@ -217,11 +349,15 @@ export default function Hud({ onClassic }) {
 
       {nearby && !panel && nearby.id !== 'home' && tourStep === null && (
         <button className="hud-prompt" style={{ '--c': nearby.color }} onClick={interact}>
-          <kbd>E</kbd> Enter <strong>{nearby.name}</strong>
+          <kbd>E</kbd> {nearby.kind === 'keeper' ? 'Talk to' : 'Enter'} <strong>{nearby.name}</strong>
         </button>
       )}
 
       <Minimap />
+      <BigMap />
+      <RaceTimer />
+      {tourStep === null && <ClimbCard />}
+      <LanternCard />
       {!panel && <Joystick />}
       {!panel && <LiftButtons />}
       <TourCard />

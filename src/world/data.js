@@ -1,6 +1,7 @@
 // World layout: where everything sits, and which portfolio content each place opens.
 // All text content comes from src/data/constants.js — nothing here invents facts.
 import { PROJECTS } from '@/data/constants';
+import { unlocked } from './store';
 
 // x/z on the ground plane (-z is "north", toward the Beacon), y = top surface height, r = walkable radius
 export const ISLANDS = [
@@ -27,6 +28,16 @@ export const BRIDGES = [
   ['landing', 'tower'], ['landing', 'nexus'], ['tower', 'citadel'],
   ['nexus', 'observatory'], ['citadel', 'beacon'], ['observatory', 'beacon'],
 ];
+
+// Unlocked at 10 embers: a bridge from the Tower out to the Darkroom.
+export const SECRET_BRIDGE = ['tower', 'darkroom'];
+const bridgesNow = () => (unlocked('bridge') ? [...BRIDGES, SECRET_BRIDGE] : BRIDGES);
+
+// The Keeper: a spirit on the Landing who answers questions (NPC chat).
+export const KEEPER = { x: 7, z: -5, y: 0 };
+
+// Ring course for the time trial: a loop through the open air between the Landing, Nexus, Citadel and Tower. [x, y, z]
+export const RINGS = [[8, 5, -14], [18, 8, -24], [16, 12, -50], [0, 16, -78], [-20, 12, -58], [-24, 8, -30], [-12, 5, -12]];
 
 // Destinations: a place in the world → a panel of real content.
 export const DESTINATIONS = [
@@ -72,7 +83,7 @@ export function groundAt(x, z) {
   for (const i of ISLANDS) {
     if (Math.hypot(x - i.x, z - i.z) < i.r) best = Math.max(best ?? -Infinity, i.y);
   }
-  for (const [a, b] of BRIDGES) {
+  for (const [a, b] of bridgesNow()) {
     const A = islandById[a], B = islandById[b];
     const abx = B.x - A.x, abz = B.z - A.z;
     const t = Math.max(0, Math.min(1, ((x - A.x) * abx + (z - A.z) * abz) / (abx * abx + abz * abz)));
@@ -93,3 +104,15 @@ export const COLLIDERS = [
 ];
 
 export const WORLD_RADIUS = 175;
+
+// Guestbook lanterns: a stable orbit per note (from its id), shared by the 3D lanterns and the map.
+export function lanternSeat(id, k) {
+  let h = 2166136261;
+  for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const u = (n) => ((h >>> n) & 1023) / 1023;
+  return { a: u(0) * Math.PI * 2, r: 18 + u(10) * 70, y: 9 + u(20) * 22 + (k % 3), speed: 0.003 + u(5) * 0.006 };
+}
+export function lanternAt(s, t, i, out) {
+  const a = s.a + t * s.speed;
+  return out.set(-5 + Math.cos(a) * s.r, s.y + Math.sin(t * 0.5 + i) * 0.5, -50 + Math.sin(a) * s.r);
+}

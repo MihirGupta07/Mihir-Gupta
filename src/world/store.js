@@ -13,7 +13,21 @@ let state = {
   onboarding: false,
   quality: 'high',
   focus: null, // experience id highlighted on the Citadel
+  climb: null, // experience id you are hovering beside on the Citadel (fly up = forward in time)
+  night: false,
+  bigMap: false,
+  race: null, // { next, start } while a ring run is on
+  lantern: null, // guestbook note being read
+  lanterns: [], // every guestbook note, newest first
+  chat: [], // conversation with the Keeper: { role: 'user'|'assistant', content, go? }
 };
+// Embers unlock things: [count, key, message]
+export const UNLOCKS = [
+  [5, 'trail', 'Your allay now leaves a trail of light'],
+  [10, 'bridge', 'A hidden bridge has risen west of the Tower'],
+  [15, 'gold', 'Your allay glows gold'],
+];
+export const unlocked = (key, embers = state.embers) => embers >= UNLOCKS.find((u) => u[1] === key)[0];
 const listeners = new Set();
 
 export const getState = () => state;
@@ -41,6 +55,10 @@ export const rig = {
   pulse: 0, // light pulse on arrival/discovery
   moving: false, // avatar is flying (drives its animation)
   pathPulse: 0, // every bridge flares (landing stone easter egg)
+  spin: 0, // allay's little twirl when it speaks, 1 → 0
+  night: 0, // 0 dusk .. 1 night, eased toward state.night
+  time: 0, // scene clock, for things the HUD mirrors (lantern drift)
+  trail: [], // ember positions still waiting to be collected (minimap)
 };
 
 export function markVisited(id) {

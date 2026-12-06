@@ -7,7 +7,7 @@ import Hud from './ui/Hud';
 import Panel from './ui/Panels';
 import { Loader, Hero } from './ui/Intro';
 import { useWorld, setState, getState, rig } from './store';
-import { panelFromHash, travelTo, travelToProject } from './actions';
+import { panelFromHash, travelTo, travelToProject, openPanel } from './actions';
 import './world.css';
 
 const SEEN = 'mg-world-seen';
@@ -44,7 +44,8 @@ class Boundary extends Component {
 function followHash() {
   const p = panelFromHash();
   if (!p) return;
-  if (p.type === 'projects' && p.slug) travelToProject(p.slug);
+  if (p.type === 'ask' || p.type === 'guestbook') openPanel(p.type);
+  else if (p.type === 'projects' && p.slug) travelToProject(p.slug);
   else travelTo(p.type);
 }
 
