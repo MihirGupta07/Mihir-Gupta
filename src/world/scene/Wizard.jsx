@@ -30,7 +30,7 @@ export default function Wizard() {
     g.visible = phase === 'explore';
     // hover off your right shoulder, as seen from the camera, a little behind
     const sy = Math.sin(rig.yaw), cy = Math.cos(rig.yaw);
-    tmp.set(rig.pos.x + cy * 2.1 + sy * 0.6, rig.pos.y + 0.7, rig.pos.z - sy * 2.1 + cy * 0.6);
+    tmp.set(rig.pos.x + cy * 1.6 + sy * 0.5, rig.pos.y + 0.9, rig.pos.z - sy * 1.6 + cy * 0.5);
     if (!g.userData.placed) { g.position.copy(tmp); g.userData.placed = true; }
     const k = rig.travel ? 2.5 : 3.5; // trails a beat behind on long flights
     g.position.set(damp(g.position.x, tmp.x, k, dt), damp(g.position.y, tmp.y, k, dt), damp(g.position.z, tmp.z, k, dt));
@@ -52,7 +52,7 @@ export default function Wizard() {
   };
 
   return (
-    <group ref={root} {...click}>
+    <group ref={root} scale={0.6} {...click}>
       <group ref={body}>
         {/* robe, belt, sleeves */}
         <mesh material={m.robe} position-y={0.5} castShadow><coneGeometry args={[0.46, 1.05, 7]} /></mesh>

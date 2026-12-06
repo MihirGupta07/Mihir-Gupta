@@ -89,22 +89,25 @@ export default function Player() {
     };
     const up = (e) => { pointers.delete(e.pointerId); if (pointers.size < 2) pinch = 0; };
     const wheel = (e) => { e.preventDefault(); rig.distance = THREE.MathUtils.clamp(rig.distance * (1 + e.deltaY * 0.0012), 4, 45); };
+    // Ctrl/Cmd+W can't be blocked, only questioned: while Ctrl or Cmd is down in the world, closing asks "Leave site?"
+    const guard = (e) => { e.preventDefault(); e.returnValue = ''; };
     const kd = (e) => {
       if (typing(e) || getState().phase !== 'explore') return;
+      if (e.ctrlKey || e.metaKey) addEventListener('beforeunload', guard);
       const k = e.key.toLowerCase();
       // Space still presses a button reached by keyboard, and the one in the controls dialog
       if (k === ' ' && (getState().onboarding || e.target.matches?.('button:focus-visible'))) return;
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'control', 'c'].includes(k) && !getState().panel) {
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' ', 'c', 'q'].includes(k) && !getState().panel) {
         keys.current.add(k);
-        // Ctrl is held to descend, so stop Ctrl+A/S/D reaching the browser. It won't let us stop Ctrl+W, hence C.
+        // stray Ctrl+A/S/D while flying would select all, save or bookmark; browsers never let a page stop Ctrl+W
         if (k.startsWith('arrow') || k === ' ' || (e.ctrlKey && 'asd'.includes(k))) e.preventDefault();
         if (k === ' ') document.activeElement?.blur?.(); // a clicked button keeps focus and would catch the next press
         rig.travel = null; // taking control cancels any auto-travel
       }
       if (k === 'e' || (k === 'enter' && e.target === document.body)) interact();
     };
-    const ku = (e) => keys.current.delete(e.key.toLowerCase());
-    const blur = () => keys.current.clear();
+    const ku = (e) => { keys.current.delete(e.key.toLowerCase()); if (!e.ctrlKey && !e.metaKey) removeEventListener('beforeunload', guard); };
+    const blur = () => { keys.current.clear(); removeEventListener('beforeunload', guard); };
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -122,6 +125,7 @@ export default function Player() {
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('beforeunload', guard);
     };
   }, [gl]);
 
@@ -160,7 +164,7 @@ export default function Player() {
     const len = Math.max(1, Math.hypot(ix, iz)); // caps diagonals; a half-pushed stick walks at half speed
     vel.current.x = damp(vel.current.x, wantX / len, 6, dt);
     vel.current.z = damp(vel.current.z, wantZ / len, 6, dt);
-    const lift = THREE.MathUtils.clamp((k.has(' ') ? 1 : 0) - (k.has('control') || k.has('c') ? 1 : 0) + rig.lift, -1, 1);
+    const lift = THREE.MathUtils.clamp((k.has(' ') ? 1 : 0) - (k.has('c') || k.has('q') ? 1 : 0) + rig.lift, -1, 1);
     vel.current.y = damp(vel.current.y, lift * speed * 0.8, 6, dt);
 
     const p = rig.pos;
