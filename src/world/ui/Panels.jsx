@@ -175,7 +175,7 @@ function Darkroom() {
 // ---- The Keeper: questions answered by an LLM grounded on llms-full.txt (see api/ask.js)
 const FIRST = PERSONAL_INFO.name.split(' ')[0];
 const STARTERS = [`What does ${FIRST} build?`, 'Show me the best project', `Is ${FIRST} open to new roles?`, 'What research is published?'];
-const GO = /\[\[go:([a-z0-9-]+)\]\]/g;
+const GO = /\[\[(?:go:)?([a-z0-9-]+)\]\]/g; // models sometimes drop the go: prefix
 const placeName = (id) => destById[id]?.name ?? (id === SECRET.id ? SECRET.name : pedestalBySlug[id]?.project.title);
 const goTo = (id) => (pedestalBySlug[id] ? travelToProject(id) : travelTo(id));
 
