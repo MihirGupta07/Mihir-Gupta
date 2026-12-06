@@ -22,6 +22,17 @@ const INTRO_LOOK = new THREE.CatmullRomCurve3([
 ]);
 export const INTRO_SECONDS = 5;
 
+// Framed shots: arriving on a landmark's island eases the camera to an angle composed for it.
+// pitch and dist add to your own; look lifts the aim so the landmark's top stays in frame.
+const SHOTS = {
+  tower: { pitch: -0.22, dist: 6, look: 4 }, // low hero angle up the tower
+  nexus: { pitch: 0.5, dist: 10, look: 0 }, // high, to read the ring of pedestals
+  citadel: { pitch: -0.12, dist: 5, look: 3 },
+  observatory: { pitch: 0.05, dist: 5, look: 2 },
+  beacon: { pitch: -0.1, dist: 7, look: 3 },
+  darkroom: { pitch: 0.1, dist: 3, look: 1 },
+};
+
 const MAX_ALTITUDE = 70;
 const MIN_ALTITUDE = -12; // never drops into the clouds
 
@@ -51,6 +62,8 @@ export default function Player() {
   const heading = useRef(Math.PI);
   const lastPos = useRef(new THREE.Vector3());
   const airborne = useRef(false); // flying under the player's control, not following the ground
+  const dragAt = useRef(-1e9); // last time the player turned the camera by hand
+  const cam = useRef({ lead: new THREE.Vector3(), shoulder: 0, roll: 0, trauma: 0, lastPulse: 0, extra: 0, tilt: 0, shot: { id: null, until: 0 } });
 
   useEffect(() => {
     const el = gl.domElement;
@@ -70,6 +83,7 @@ export default function Player() {
         return;
       }
       if (getState().phase !== 'explore') return;
+      if (px !== e.clientX || py !== e.clientY) dragAt.current = performance.now();
       rig.yaw -= (e.clientX - px) * 0.0052;
       rig.pitch = THREE.MathUtils.clamp(rig.pitch + (e.clientY - py) * 0.004, -0.08, 1.25);
     };
@@ -216,11 +230,39 @@ export default function Player() {
 
     // ---- camera
     const { off, want, tgt, dir, ray } = tmp;
-    tgt.set(p.x, p.y + 1.6, p.z);
-    // at a landmark, step back and tilt up so its top and label are in frame, not the ground at your feet
-    const atLandmark = n && n.id !== 'home';
-    const dist = panel ? Math.max(rig.distance, 16) : rig.distance + (atLandmark ? (camera.aspect < 1 ? 8 : 4) : 0); // phones have a taller header
-    off.set(sy * Math.cos(rig.pitch), Math.sin(rig.pitch), cy * Math.cos(rig.pitch)).multiplyScalar(dist);
+    const c = cam.current;
+    const calm = reduced();
+    const hv = Math.hypot(vel.current.x, vel.current.z);
+    const handHeld = performance.now() - dragAt.current < 1000; // a drag wins over every automatic turn for a second
+
+    // framed shot: entering a landmark island eases toward a composed angle, the landmark behind you
+    const isle = panel ? null : ISLANDS.find((i) => SHOTS[i.id] && Math.hypot(p.x - i.x, p.z - i.z) < i.r + 3);
+    if ((isle?.id ?? null) !== c.shot.id) {
+      c.shot = { id: isle?.id ?? null, until: t + 1.8 };
+      if (isle && Math.hypot(p.x - isle.x, p.z - isle.z) > 2) c.shot.yaw = Math.atan2(p.x - isle.x, p.z - isle.z);
+    }
+    const sh = SHOTS[c.shot.id];
+    if (sh && rig.travel) c.shot.until = t + 1.8; // the shot starts once the flight lands
+    const framing = sh && !rig.travel && !handHeld && t < c.shot.until;
+    if (framing && c.shot.yaw != null) rig.yaw = angleLerp(rig.yaw, c.shot.yaw, Math.min(1, dt * 2.2));
+    // follow: flying forward swings the camera in behind the direction of travel; strafing and backing up don't
+    if (!framing && !rig.travel && !panel && !handHeld && hv > 3) {
+      const fwd = -(vel.current.x * sy + vel.current.z * cy) / hv; // 1 = straight away from the camera
+      if (fwd > 0.3) rig.yaw = angleLerp(rig.yaw, Math.atan2(-vel.current.x, -vel.current.z), Math.min(1, dt * 1.4 * fwd * Math.min(1, hv / 11)));
+    }
+    const ys = Math.sin(rig.yaw), yc = Math.cos(rig.yaw);
+
+    // over the shoulder: the wisp sits left of centre, the view ahead stays open
+    c.shoulder = damp(c.shoulder, panel ? 0 : camera.aspect < 1 ? 0.5 : 1.2, 3, dt);
+    tgt.set(p.x + yc * c.shoulder, p.y + 1.6, p.z - ys * c.shoulder);
+    // look ahead of where you're flying
+    c.lead.x = damp(c.lead.x, rig.travel ? 0 : vel.current.x * 0.3, 3, dt);
+    c.lead.z = damp(c.lead.z, rig.travel ? 0 : vel.current.z * 0.3, 3, dt);
+    c.extra = damp(c.extra, sh ? sh.dist + (camera.aspect < 1 ? 4 : 0) : 0, 2, dt); // phones have a taller header
+    c.tilt = damp(c.tilt, sh ? sh.pitch : 0, 2, dt);
+    const pitch = THREE.MathUtils.clamp(rig.pitch + c.tilt, -0.05, 1.3);
+    const dist = panel ? Math.max(rig.distance, 16) : rig.distance + c.extra;
+    off.set(ys * Math.cos(pitch), Math.sin(pitch), yc * Math.cos(pitch)).multiplyScalar(dist);
     want.copy(tgt).add(off);
     const floor = groundAt(want.x, want.z);
     want.y = Math.max(want.y, (floor ?? -22) + 0.8);
@@ -236,9 +278,10 @@ export default function Player() {
         if (ms.some((m) => !m.transparent)) solids.current.list.push(o); // faded colosseum walls are transparent: skipped
       });
     }
-    camera.position.x = damp(camera.position.x, want.x, 4, dt);
-    camera.position.y = damp(camera.position.y, want.y, 4, dt);
-    camera.position.z = damp(camera.position.z, want.z, 4, dt);
+    // tight sideways, loose vertically: the camera has some weight
+    camera.position.x = damp(camera.position.x, want.x, 5, dt);
+    camera.position.y = Math.max(damp(camera.position.y, want.y, 2.5, dt), (groundAt(camera.position.x, camera.position.z) ?? -22) + 0.6);
+    camera.position.z = damp(camera.position.z, want.z, 5, dt);
     // test the eased position, not the goal: easing toward the goal can cut a chord through a landmark
     dir.subVectors(camera.position, tgt);
     const reach = dir.length();
@@ -246,10 +289,24 @@ export default function Player() {
     ray.near = 0.3; ray.far = reach + 0.5;
     const hit = ray.intersectObjects(solids.current.list, false)[0];
     if (hit) camera.position.copy(tgt).addScaledVector(dir, Math.max(0.6, hit.distance - 0.5));
-    look.current.x = damp(look.current.x, tgt.x, 6, dt);
-    look.current.y = damp(look.current.y, tgt.y + (panel ? 3 : atLandmark ? 2 : 0), 6, dt);
-    look.current.z = damp(look.current.z, tgt.z, 6, dt);
+    look.current.x = damp(look.current.x, tgt.x + c.lead.x, 6, dt);
+    look.current.y = damp(look.current.y, tgt.y + (panel ? 3 : sh ? sh.look : 0), 6, dt);
+    look.current.z = damp(look.current.z, tgt.z + c.lead.z, 6, dt);
     camera.lookAt(look.current);
+
+    // bank into sideways motion; shake when something lands (rings, embers, arrivals all bump rig.pulse)
+    const lateral = rig.travel ? 0 : vel.current.x * yc - vel.current.z * ys;
+    c.roll = damp(c.roll, calm ? 0 : THREE.MathUtils.clamp(-lateral * 0.004, -0.07, 0.07), 4, dt);
+    if (rig.pulse > c.lastPulse + 0.05) c.trauma = Math.min(1, c.trauma + (rig.pulse - c.lastPulse) * 0.6);
+    c.lastPulse = rig.pulse;
+    c.trauma = Math.max(0, c.trauma - dt * 1.6);
+    const sk = calm ? 0 : c.trauma * c.trauma;
+    camera.rotateZ(c.roll + sk * 0.05 * Math.sin(t * 41));
+    if (sk) { camera.rotateX(sk * 0.03 * Math.sin(t * 29 + 1)); camera.rotateY(sk * 0.03 * Math.sin(t * 33 + 2)); }
+
+    // widen the lens with speed: boosting, or an auto-flight
+    const fov = 50 + (calm ? 0 : rig.travel ? 7 : keys.current.has('shift') && hv > 12 ? 12 : 0);
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = damp(camera.fov, fov, 3, dt); camera.updateProjectionMatrix(); }
 
     // ---- when a panel is open on desktop, shift the projection so the world stays visible beside it
     const wantOffset = panel && size.width > 900 ? Math.min(600, size.width * 0.46) / 2 : 0;
