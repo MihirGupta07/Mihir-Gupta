@@ -4,10 +4,9 @@ import * as THREE from 'three';
 import { Html, useAnimations, useGLTF } from '@react-three/drei';
 import { EXPERIENCE, PERSONAL_INFO } from '@/data/constants';
 import { rig, getState, setState, unlocked } from '../store';
-import { TOUR_STOPS } from '../actions';
 import { interact } from '../actions';
 import { MODELS } from '../assets/manifest';
-import { groundAt, COLLIDERS, WORLD_RADIUS, PEDESTALS, ISLANDS, destById, SECRET, KEEPER, islandById } from '../data';
+import { groundAt, COLLIDERS, WORLD_RADIUS, PEDESTALS, ISLANDS, destById, SECRET, TRAIL_ORDER, islandById } from '../data';
 
 const damp = THREE.MathUtils.damp;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -27,7 +26,6 @@ const MAX_ALTITUDE = 70;
 const MIN_ALTITUDE = -12; // never drops into the clouds
 
 function nearbyAt(x, z) {
-  if (Math.hypot(x - KEEPER.x, z - KEEPER.z) < 4) return { kind: 'keeper', id: 'ask', name: 'The Keeper', color: '#9FE8FF' };
   for (const p of PEDESTALS) {
     if (Math.hypot(x - p.x, z - p.z) < 4.2) return { kind: 'project', id: p.slug, name: p.project.title, color: p.color };
   }
@@ -275,13 +273,13 @@ export default function Player() {
 // Stand still for a while and the allay pipes up with a hint (and a little spin).
 function hint() {
   const { visited, embers } = getState();
-  const next = TOUR_STOPS.find((id) => !visited.includes(id));
+  const next = TRAIL_ORDER.find((id) => !visited.includes(id));
   const lines = [
     next && `psst, ${destById[next].name} is that way. Follow the embers`,
     embers < 5 && 'collect 5 embers, something nice happens',
     embers >= 5 && embers < 10 && `${10 - embers} more embers and a hidden bridge appears`,
     !visited.includes(SECRET.id) && 'something glows far to the west…',
-    `the Keeper on the Landing answers questions about ${PERSONAL_INFO.name.split(' ')[0]}`,
+    `the wizard flying with you knows all about ${PERSONAL_INFO.name.split(' ')[0]}. Press T`,
     'fly through the rings near the Landing and I’ll time you',
     'leave a lantern for the next visitor. Press L',
   ].filter(Boolean);

@@ -180,7 +180,6 @@
 .minimap__expand:hover { color: var(--paper); }
 .minimap__path--secret { stroke: #b57bff; opacity: 0.8; }
 .minimap__visited { fill: none; stroke: var(--paper); stroke-width: 0.5; opacity: 0.5; }
-.minimap__keeper { fill: #9fe8ff; filter: drop-shadow(0 0 2px #9fe8ff); }
 .minimap__embers { stroke: var(--gold); stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 2px var(--gold)); }
 .minimap__ring { fill: none; stroke: #7fffd0; stroke-width: 0.8; opacity: 0.5; }
 .minimap__ring--on { opacity: 1; stroke-width: 1.4; animation: ring-ping 1s var(--ease) infinite; transform-box: fill-box; transform-origin: center; }
@@ -200,7 +199,6 @@
 .lg--me { background: #fff8ea; }
 .lg--ember { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
 .lg--ring { border: 1.5px solid #7fffd0; }
-.lg--keeper { background: #9fe8ff; }
 .lg--lantern { background: #ffb45a; }
 .minimap__lanterns { stroke: #ffb45a; stroke-width: 2.6; stroke-linecap: round; opacity: 0.85; }
 

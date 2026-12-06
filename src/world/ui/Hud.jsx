@@ -3,7 +3,7 @@ import posthog from 'posthog-js';
 import { ArrowDown, ArrowUp, Compass, Flame, HelpCircle, LayoutList, Map as MapIcon, Maximize2, MessageCircle, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { PERSONAL_INFO, EXPERIENCE } from '@/data/constants';
 import { useWorld, setState, getState, rig, unlocked } from '../store';
-import { DESTINATIONS, ISLANDS, BRIDGES, SECRET_BRIDGE, RINGS, KEEPER, islandById, destById, SECRET, lanternSeat, lanternAt } from '../data';
+import { DESTINATIONS, ISLANDS, BRIDGES, SECRET_BRIDGE, RINGS, islandById, destById, SECRET, lanternSeat, lanternAt } from '../data';
 import { travelTo, travelToPoint, openPanel, interact, tourGo, TOUR_STOPS, askKeeper, bestTime } from '../actions';
 import { setAudio } from '../audio';
 import { CREDITS } from '../assets/manifest';
@@ -79,7 +79,6 @@ function MapSvg({ big }) {
           </g>
         );
       })}
-      <circle cx={mx(KEEPER.x)} cy={mz(KEEPER.z)} r="1.6" className="minimap__keeper"><title>The Keeper</title></circle>
       <path ref={lanternsPath} className="minimap__lanterns" />
       <path ref={embersPath} className="minimap__embers" />
       <g ref={ring}><circle r="3" className={race ? 'minimap__ring minimap__ring--on' : 'minimap__ring'} /></g>
@@ -124,7 +123,6 @@ function BigMap() {
           <span><i className="lg lg--me" /> You</span>
           <span><i className="lg lg--ember" /> Embers</span>
           <span><i className="lg lg--ring" /> Next ring</span>
-          <span><i className="lg lg--keeper" /> The Keeper</span>
           <span><i className="lg lg--lantern" /> Lanterns</span>
           <span>Click a place, or anywhere, to fly there</span>
         </p>
@@ -196,7 +194,8 @@ function Onboarding() {
         <div><dt>Drag</dt><dd>Look around</dd></div>
         <div><dt>Scroll / pinch</dt><dd>Move the camera closer or farther</dd></div>
         <div><dt>Click</dt><dd>Travel to any landmark or spot on the ground</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>Enter the place you are standing at, or talk to the Keeper</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Enter the place you are standing at</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Talk to the wizard flying with you, from anywhere</dd></div>
         <div><dt><kbd>M</kbd> · <kbd>N</kbd> · <kbd>L</kbd></dt><dd>Full map · night sky · leave a lantern</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Close a panel and return to the world</dd></div>
       </dl>
@@ -300,6 +299,7 @@ export default function Hud({ onClassic }) {
       if (e.key === 'm' || e.key === 'M') setState((s) => ({ bigMap: !s.bigMap }));
       if (e.key === 'n' || e.key === 'N') setState((s) => ({ night: !s.night }));
       if ((e.key === 'l' || e.key === 'L') && !getState().panel) openPanel('guestbook');
+      if ((e.key === 't' || e.key === 'T') && !getState().panel) { e.preventDefault(); askKeeper(); }
       if (e.key === '?' || e.key === 'h') setState((s) => ({ onboarding: !s.onboarding }));
     };
     window.addEventListener('keydown', onKey);
@@ -328,7 +328,7 @@ export default function Hud({ onClassic }) {
         <div className="hud-tools">
           <button onClick={startTour} aria-label="Guided tour" title="Guided tour" aria-pressed={tourStep !== null}><Compass size={17} /></button>
           <button onClick={() => setState({ bigMap: true })} aria-label="Open the map (M)" title="Map (M)"><MapIcon size={17} /></button>
-          <button onClick={askKeeper} aria-label="Ask the Keeper a question" title="Ask the Keeper"><MessageCircle size={17} /></button>
+          <button onClick={askKeeper} aria-label="Ask the wizard (T)" title="Ask the wizard (T)"><MessageCircle size={17} /></button>
           <button onClick={() => openPanel('guestbook')} aria-label="Leave a lantern (L)" title="Guestbook (L)"><Flame size={17} /></button>
           <button onClick={() => setState({ night: !night })} aria-label={night ? 'Switch to dusk (N)' : 'Switch to night (N)'} title="Day / night (N)" aria-pressed={night}>
             {night ? <Moon size={17} /> : <Sun size={17} />}

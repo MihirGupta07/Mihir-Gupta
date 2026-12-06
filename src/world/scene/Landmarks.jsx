@@ -3,9 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { Html, useTexture, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { EXPERIENCE, RESEARCH, PERSONAL_INFO } from '@/data/constants';
-import { islandById, destById, PEDESTALS, SECRET, KEEPER } from '../data';
+import { islandById, destById, PEDESTALS, SECRET } from '../data';
 import { rig, getState, useWorld } from '../store';
-import { travelTo, travelToProject, askKeeper } from '../actions';
+import { travelTo, travelToProject } from '../actions';
 import { assetUrl, MODELS } from '../assets/manifest';
 
 const srgb = (hex) => new THREE.Color().setStyle(hex, THREE.SRGBColorSpace);
@@ -573,42 +573,9 @@ function Darkroom() {
   );
 }
 
-// The Keeper: a small spirit on the Landing. Walk up (or click it) to ask about the person behind this world.
-const KEEPER_C = '#9FE8FF';
-function Keeper() {
-  const g = useRef(), r1 = useRef(), r2 = useRef();
-  const glow = useMemo(() => glowMat(KEEPER_C, 2), []);
-  const act = useRef(0);
-  useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime;
-    act.current = damp(act.current, proximity(KEEPER.x, KEEPER.z, 4, 16), 3, dt);
-    if (g.current) {
-      g.current.position.y = 2.2 + Math.sin(t * 1.3) * 0.25;
-      g.current.rotation.y = Math.atan2(rig.pos.x - KEEPER.x, rig.pos.z - KEEPER.z); // turns to watch you
-    }
-    if (r1.current) r1.current.rotation.set(t * 0.9, t * 0.6, 0);
-    if (r2.current) r2.current.rotation.set(-t * 0.5, 0, t * 0.8);
-    glow.emissiveIntensity = (1.6 + act.current * 2.5 + Math.sin(t * 3) * 0.3) * Math.min(1, rig.intro * 1.5);
-  });
-  return (
-    <group position={[KEEPER.x, KEEPER.y, KEEPER.z]} {...clickable(askKeeper)}>
-      <mesh material={mats().bronze} position-y={0.25}><cylinderGeometry args={[0.9, 1.1, 0.5, 8]} /></mesh>
-      <group ref={g}>
-        <mesh material={glow}><icosahedronGeometry args={[0.55, 1]} /></mesh>
-        {[-0.18, 0.18].map((x) => <mesh key={x} position={[x, 0.08, 0.5]} material={mats().dark}><sphereGeometry args={[0.07, 8, 6]} /></mesh>)}
-        <mesh ref={r1} material={glow}><torusGeometry args={[0.95, 0.025, 6, 48]} /></mesh>
-        <mesh ref={r2} material={mats().bronze}><torusGeometry args={[1.15, 0.035, 6, 48]} /></mesh>
-      </group>
-      <pointLight color={KEEPER_C} position-y={2.2} intensity={10} distance={9} decay={1.6} />
-      <Label position={[0, 4.2, 0]} text="The Keeper" sub="Ask me anything" color={KEEPER_C} onSelect={askKeeper} near={10} far={40} />
-    </group>
-  );
-}
-
 export default function Landmarks() {
   return (
     <>
-      <Keeper />
       <Landing />
       <Tower />
       <Nexus />

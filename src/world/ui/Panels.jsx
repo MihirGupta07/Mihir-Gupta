@@ -209,7 +209,7 @@ function Ask() {
   };
   return (
     <>
-      <p className="pl-lead">A spirit who has read everything about {FIRST}: work, projects, papers. Ask it anything.</p>
+      <p className="pl-lead">A wandering wizard who flies with you and has read everything about {FIRST}: work, projects, papers. Ask anything, from anywhere.</p>
       <div className="chat" aria-live="polite">
         {chat.length === 0 && (
           <div className="chat__starters">{STARTERS.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>
@@ -226,7 +226,7 @@ function Ask() {
         <span ref={end} />
       </div>
       <form className="chat__form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Ask the Keeper…" aria-label="Your question" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Ask the wizard…" aria-label="Your question" />
         <button className="pl-btn" disabled={busy}>Ask</button>
       </form>
     </>
@@ -276,7 +276,7 @@ function Guestbook() {
 }
 
 const TITLES = { about: 'About', projects: 'Selected projects', experience: 'Experience', research: 'Research', contact: 'Contact', darkroom: 'A different dimension', ask: 'Ask the Keeper', guestbook: 'Guestbook' };
-const EXTRA = { ask: { name: 'The Keeper', color: '#9FE8FF' }, guestbook: { name: 'Lanterns', color: '#FFB45A' } };
+const EXTRA = { ask: { name: 'The Keeper · a wandering wizard', color: '#B9A6FF' }, guestbook: { name: 'Lanterns', color: '#FFB45A' } };
 
 export default function Panel() {
   const panel = useWorld((s) => s.panel);

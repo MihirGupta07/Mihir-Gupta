@@ -14,6 +14,7 @@ import Player from './Player';
 import Wildlife from './Wildlife';
 import Rings from './Rings';
 import Lanterns from './Lanterns';
+import Wizard from './Wizard';
 import { rig, setState, getState } from '../store';
 import { MODELS } from '../assets/manifest';
 
@@ -71,6 +72,7 @@ export default function World({ quality }) {
       <Wildlife />
       <Rings />
       <Lanterns />
+      <Wizard />
       <Player />
       {high && (
         <EffectComposer multisampling={4}>

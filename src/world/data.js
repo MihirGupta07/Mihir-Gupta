@@ -33,8 +33,8 @@ export const BRIDGES = [
 export const SECRET_BRIDGE = ['tower', 'darkroom'];
 const bridgesNow = () => (unlocked('bridge') ? [...BRIDGES, SECRET_BRIDGE] : BRIDGES);
 
-// The Keeper: a spirit on the Landing who answers questions (NPC chat).
-export const KEEPER = { x: 7, z: -5, y: 0 };
+// Order the ember trail leads you through: projects first, they're the strongest first impression.
+export const TRAIL_ORDER = ['projects', 'about', 'experience', 'research', 'contact'];
 
 // Ring course for the time trial: a loop through the open air between the Landing, Nexus, Citadel and Tower. [x, y, z]
 export const RINGS = [[8, 5, -14], [18, 8, -24], [16, 12, -50], [0, 16, -78], [-20, 12, -58], [-24, 8, -30], [-12, 5, -12]];

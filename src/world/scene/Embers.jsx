@@ -1,8 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BRIDGES, ISLANDS, islandById, destById } from '../data';
-import { TOUR_STOPS } from '../actions';
+import { BRIDGES, ISLANDS, islandById, destById, TRAIL_ORDER } from '../data';
 import toast from 'react-hot-toast';
 import { rig, setState, getState, useWorld, UNLOCKS } from '../store';
 
@@ -55,7 +54,7 @@ function nearestIsland() {
 export default function Embers() {
   const visited = useWorld((s) => s.visited);
   const phase = useWorld((s) => s.phase);
-  const next = TOUR_STOPS.find((id) => !visited.includes(id)) ?? null;
+  const next = TRAIL_ORDER.find((id) => !visited.includes(id)) ?? null;
   const mesh = useRef();
   const o = useMemo(() => new THREE.Object3D(), []);
   const geo = useMemo(() => new THREE.OctahedronGeometry(0.22, 0), []);

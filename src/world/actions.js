@@ -1,7 +1,7 @@
 // Navigation verbs shared by the scene, HUD, minimap and keyboard.
 import * as THREE from 'three';
 import { getState, setState, rig, markVisited } from './store';
-import { destById, islandById, approachPoint, groundAt, pedestalBySlug, SECRET, KEEPER } from './data';
+import { destById, islandById, approachPoint, groundAt, pedestalBySlug, SECRET } from './data';
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -79,9 +79,9 @@ export function tourGo(k) {
   travelTo(TOUR[k], false);
 }
 
-// Walk up to the Keeper on the Landing and open the chat.
+// The Keeper (a wizard) flies with you, so the chat opens wherever you are.
 export function askKeeper() {
-  travelToPoint(KEEPER.x + 2.4, KEEPER.z + 2.4, KEEPER, () => openPanel('ask'));
+  if (getState().phase === 'explore') openPanel('ask');
 }
 
 // Guestbook notes for the lanterns. Offline or no backend: the sky just stays empty.
