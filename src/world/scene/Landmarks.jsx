@@ -515,6 +515,85 @@ function Landing() {
   );
 }
 
+// Soft round glow for additive sprites.
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const h = c.getContext('2d');
+  const grad = h.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  h.fillStyle = grad;
+  h.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+// The Darkroom's treasure: a blocky chest left ajar, gold light leaking from the seam and drifting up.
+// Walk close and the lid swings open and the glow swells.
+const CHEST = [1.9, 0, -0.4]; // on the island, in front of and right of the gate
+const CHEST_GOLD = '#FFC46B';
+const MOTES = 8;
+function TreasureChest() {
+  const root = useRef(), lid = useRef(), light = useRef(), motes = useRef([]);
+  const m = useMemo(() => ({
+    wood: new THREE.MeshStandardMaterial({ color: srgb('#6B4423'), roughness: 0.85, flatShading: true }),
+    band: new THREE.MeshStandardMaterial({ color: srgb('#3A2412'), roughness: 0.9, flatShading: true }),
+    gold: new THREE.MeshStandardMaterial({ color: srgb('#E8B64C'), roughness: 0.3, metalness: 0.8, emissive: srgb('#5A3A08') }),
+    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.1), toneMapped: false }),
+    beam: new THREE.MeshBasicMaterial({ color: srgb(CHEST_GOLD), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(CHEST_GOLD), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
+  }), []);
+  const st = useMemo(() => ({ open: 0, at: new THREE.Vector3() }), []);
+
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime, on = Math.min(1, rig.intro * 1.5);
+    root.current.getWorldPosition(st.at);
+    const near = Math.hypot(rig.pos.x - st.at.x, rig.pos.z - st.at.z) < 4.5;
+    st.open = THREE.MathUtils.damp(st.open, near ? 1 : 0, 3, dt);
+    if (lid.current) lid.current.rotation.x = -(0.14 + st.open * 0.95 + Math.sin(t * 1.3) * 0.03 * (1 - st.open)); // ajar lid breathes
+    const glow = (0.55 + st.open * 0.9 + Math.sin(t * 2.1) * 0.12) * on;
+    m.glow.color.setRGB(4 * glow, 2.6 * glow, 1.1 * glow);
+    m.beam.opacity = (0.08 + st.open * 0.2) * on;
+    m.halo.opacity = (0.35 + st.open * 0.5) * on;
+    if (light.current) light.current.intensity = (6 + st.open * 18) * on;
+    motes.current.forEach((r, k) => {
+      if (!r) return;
+      const f = (t * 0.35 + k / MOTES) % 1; // each rises, fades, starts again
+      const a = k * 2.4 + t * 0.6;
+      r.position.set(Math.cos(a) * 0.35 * (1 - f), 0.9 + f * (2.2 + st.open * 1.5), Math.sin(a) * 0.3 * (1 - f));
+      r.scale.setScalar(Math.sin(f * Math.PI) * (0.6 + st.open * 0.6));
+    });
+  });
+
+  return (
+    <group ref={root} position={CHEST}>
+      {/* base */}
+      <mesh material={m.wood} position-y={0.32} castShadow><boxGeometry args={[1.2, 0.64, 0.86]} /></mesh>
+      <mesh material={m.band} position-y={0.32}><boxGeometry args={[1.24, 0.1, 0.9]} /></mesh>
+      {[-0.56, 0.56].map((x) => <mesh key={x} material={m.gold} position={[x, 0.32, 0]}><boxGeometry args={[0.1, 0.68, 0.9]} /></mesh>)}
+      {/* light pooled inside, seen through the gap */}
+      <mesh material={m.glow} position-y={0.63}><boxGeometry args={[1.08, 0.04, 0.74]} /></mesh>
+      {/* lid hinged along the back edge */}
+      <group ref={lid} position={[0, 0.64, -0.43]}>
+        <group position={[0, 0.17, 0.43]}>
+          <mesh material={m.wood} castShadow><boxGeometry args={[1.2, 0.34, 0.86]} /></mesh>
+          <mesh material={m.band} position-y={0.02}><boxGeometry args={[1.24, 0.08, 0.9]} /></mesh>
+          {[-0.56, 0.56].map((x) => <mesh key={x} material={m.gold} position={[x, 0, 0]}><boxGeometry args={[0.1, 0.38, 0.9]} /></mesh>)}
+          <mesh material={m.gold} position={[0, -0.1, 0.45]}><boxGeometry args={[0.18, 0.24, 0.06]} /></mesh>
+        </group>
+      </group>
+      {/* the glow: a soft beam, a halo, a light, and motes drifting up */}
+      <mesh material={m.beam} position-y={2.1} raycast={() => null}><cylinderGeometry args={[0.7, 0.45, 3, 16, 1, true]} /></mesh>
+      <sprite material={m.halo} position-y={0.9} scale={4.5} raycast={() => null} />
+      <pointLight ref={light} color={CHEST_GOLD} position-y={1.2} distance={9} decay={1.6} />
+      {Array.from({ length: MOTES }, (_, k) => (
+        <mesh key={k} ref={(r) => (motes.current[k] = r)} material={m.glow} raycast={() => null}><boxGeometry args={[0.07, 0.07, 0.07]} /></mesh>
+      ))}
+    </group>
+  );
+}
+
 // Le.Anh's Nether Island. Fractions are of the model's height, measured from its mesh.
 const NETHER_HEIGHT = 14;
 const NETHER_GROUND = 0.636 * NETHER_HEIGHT; // its netherrack surface sits on the island's walking height
@@ -525,16 +604,6 @@ function Darkroom() {
   const face = Math.atan2(-i.x, -i.z); // the gate looks back along the way you arrive
   const open = () => travelTo('darkroom');
   const { portal, halo } = useMemo(() => {
-    const haloCanvas = document.createElement('canvas');
-    haloCanvas.width = haloCanvas.height = 128;
-    const h = haloCanvas.getContext('2d');
-    const grad = h.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.35, 'rgba(255,255,255,0.28)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    h.fillStyle = grad;
-    h.fillRect(0, 0, 128, 128);
-
     return {
       portal: new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -549,7 +618,7 @@ function Darkroom() {
             gl_FragColor = vec4(mix(vec3(0.16, 0.02, 0.42), vec3(0.85, 0.45, 1.7), v * v) * uStrength, 0.94);
           }`,
       }),
-      halo: new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(haloCanvas), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
+      halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
     };
   }, []);
   const light = useRef();
@@ -568,6 +637,7 @@ function Darkroom() {
       <mesh material={portal} position={GATE} renderOrder={1}><boxGeometry args={[0.095 * NETHER_HEIGHT, 0.186 * NETHER_HEIGHT, 0.02 * NETHER_HEIGHT]} /></mesh>
       <sprite material={halo} position={GATE} scale={22} raycast={() => null} />
       <pointLight ref={light} color={PORTAL} distance={32} decay={1.5} position={[GATE[0], GATE[1], 1]} />
+      <TreasureChest />
       <Label position={[0, 6, 0]} text={SECRET.name} sub="Undiscovered" color={PORTAL} onSelect={open} near={14} far={40} />
     </group>
   );
