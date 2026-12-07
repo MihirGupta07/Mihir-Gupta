@@ -540,8 +540,9 @@ function Darkroom() {
             gl_FragColor = vec4(mix(vec3(0.16, 0.02, 0.42), vec3(0.85, 0.45, 1.7), v * v) * uStrength, 0.94);
           }`,
       }),
-      halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
-      aura: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
+      // depthTest off: a flat glow sprite clipped by the ground or the gate shows hard edges
+      halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
+      aura: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }),
     };
   }, []);
   const light = useRef(), wash = useRef(), under = useRef();
@@ -551,8 +552,8 @@ function Darkroom() {
     portal.uniforms.uTime.value = t;
     const beat = 0.5 + 0.5 * Math.sin(t * 1.3); // the whole island breathes with the portal
     portal.uniforms.uStrength.value = (2.2 + beat * 0.8) * on; // pushed past the bloom threshold so the gate blazes
-    halo.opacity = (0.4 + far * 0.3 + beat * 0.15) * on;
-    aura.opacity = (0.22 + far * 0.25 + beat * 0.1) * on;
+    halo.opacity = (0.18 + far * 0.3 + beat * 0.08) * on;
+    aura.opacity = (0.1 + far * 0.22 + beat * 0.05) * on;
     if (light.current) light.current.intensity = (60 + beat * 25) * on;
     if (wash.current) wash.current.intensity = (30 + beat * 12) * on;
     if (under.current) under.current.intensity = (40 + beat * 15) * on;
