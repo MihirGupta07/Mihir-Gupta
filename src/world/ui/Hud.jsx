@@ -194,7 +194,7 @@ function Onboarding() {
         <div><dt>Drag</dt><dd>Look around</dd></div>
         <div><dt>Scroll / pinch</dt><dd>Move the camera closer or farther</dd></div>
         <div><dt>Click</dt><dd>Travel to any landmark or spot on the ground</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>Enter the place you are standing at</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Discover or enter the island you are on</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>Talk to the wizard flying with you, from anywhere</dd></div>
         <div><dt><kbd>M</kbd> · <kbd>N</kbd> · <kbd>L</kbd></dt><dd>Full map · night sky · leave a lantern</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Close a panel and return to the world</dd></div>
@@ -343,13 +343,13 @@ export default function Hud({ onClassic }) {
 
       <p className="hud-progress" aria-label={`${visitedCount} of 5 places discovered`}>
         {TOUR.map((id) => <span key={id} style={{ '--c': destById[id].color }} data-on={getState().visited.includes(id)} />)}
-        <span className="hud-progress__t">{visitedCount === 5 ? 'Every region discovered — the Beacon burns brighter' : `${visitedCount}/5 discovered · follow the embers`}</span>
+        <span className="hud-progress__t">{visitedCount === 5 ? 'Every region discovered — the Beacon burns brighter' : `${visitedCount}/5 discovered · follow the embers, press E at each island`}</span>
         {embers > 0 && <span className="hud-progress__t hud-embers" key={embers}>✦ {embers}</span>}
       </p>
 
       {nearby && !panel && nearby.id !== 'home' && tourStep === null && (
         <button className="hud-prompt" style={{ '--c': nearby.color }} onClick={interact}>
-          <kbd>E</kbd> {nearby.kind === 'keeper' ? 'Talk to' : 'Enter'} <strong>{nearby.name}</strong>
+          <kbd>E</kbd> {getState().visited.includes(nearby.kind === 'project' ? 'projects' : nearby.id) ? 'Enter' : 'Discover'} <strong>{nearby.name}</strong>
         </button>
       )}
 

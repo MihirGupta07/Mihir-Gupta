@@ -27,7 +27,6 @@ export function travelTo(destId, open = true) {
   const p = approachPoint(d.island);
   travelToPoint(p.x, p.z, i, () => {
     rig.pulse = 1;
-    markVisited(destId);
     if (open && destId !== 'home') openPanel(destId);
   });
 }
@@ -39,7 +38,6 @@ export function travelToProject(slug) {
   const nx = islandById.nexus.x, nz = islandById.nexus.z;
   travelToPoint(nx + (p.x - nx) * 0.62, nz + (p.z - nz) * 0.62, p, () => {
     rig.pulse = 1;
-    markVisited('projects');
     openPanel('projects', slug);
   });
 }
@@ -48,6 +46,7 @@ export function travelToProject(slug) {
 export function openPanel(type, slug) {
   const hash = `#${type}${slug ? `/${slug}` : ''}`;
   if (location.hash !== hash) history.pushState(null, '', hash);
+  if (destById[type] || type === SECRET.id) markVisited(type); // a place counts as discovered once you open it (E)
   setState({ panel: { type, slug } });
 }
 

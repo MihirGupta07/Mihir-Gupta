@@ -1,28 +1,14 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { BRIDGES, ISLANDS, islandById, destById, TRAIL_ORDER } from '../data';
+import { islandById } from '../data';
 import toast from 'react-hot-toast';
 import { rig, setState, getState, useWorld, UNLOCKS } from '../store';
 
-const MAX = 48;
-const LINKED = new Set(BRIDGES.flat());
-
-// Shortest bridge route between two islands (breadth-first over BRIDGES).
-function route(from, to) {
-  const prev = { [from]: null }, queue = [from];
-  while (queue.length) {
-    const cur = queue.shift();
-    if (cur === to) break;
-    for (const [a, b] of BRIDGES) {
-      const next = a === cur ? b : b === cur ? a : null;
-      if (next && !(next in prev)) { prev[next] = cur; queue.push(next); }
-    }
-  }
-  const path = [];
-  for (let k = to; k; k = prev[k]) path.unshift(k);
-  return path[0] === from ? path : [];
-}
+const MAX = 80;
+// One loop over every bridge, starting and ending at the Project Nexus. The Landing sits on the closing
+// leg, so from the start the embers lead you to the Nexus first, then all the way round.
+const LOOP = ['nexus', 'observatory', 'beacon', 'citadel', 'tower', 'landing', 'nexus'];
 
 // Embers every ~5 units along each bridge deck of the route, ending at the target's rim.
 function trail(path) {
@@ -39,34 +25,17 @@ function trail(path) {
   return pts.slice(0, MAX);
 }
 
-// The island the player is on (or nearest to), among those the bridges connect.
-function nearestIsland() {
-  let best = null, bd = Infinity;
-  for (const i of ISLANDS) {
-    if (!LINKED.has(i.id)) continue;
-    const d = Math.hypot(rig.pos.x - i.x, rig.pos.z - i.z) - i.r;
-    if (d < bd) { bd = d; best = i.id; }
-  }
-  return best;
-}
-
-// Collectible embers that lay a trail to the next undiscovered region.
+// Collectible embers laid along the loop. Collect them all and the loop lights up again.
+const PTS = trail(LOOP);
 export default function Embers() {
-  const visited = useWorld((s) => s.visited);
   const phase = useWorld((s) => s.phase);
-  const next = TRAIL_ORDER.find((id) => !visited.includes(id)) ?? null;
   const mesh = useRef();
   const o = useMemo(() => new THREE.Object3D(), []);
   const geo = useMemo(() => new THREE.OctahedronGeometry(0.22, 0), []);
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.1, 0.9), toneMapped: false }), []);
 
-  // a fresh trail each time the goal changes, starting wherever the player is standing
-  const pts = useMemo(() => {
-    if (!next || phase !== 'explore') return [];
-    const from = nearestIsland(), to = destById[next].island;
-    return from === to ? [] : trail(route(from, to));
-  }, [next, phase]);
-  const got = useMemo(() => ({ current: pts.map(() => 0) }), [pts]); // 0 = waiting, (0,1] = collect animation
+  const pts = phase === 'explore' ? PTS : [];
+  const got = useRef(PTS.map(() => 0)); // 0 = waiting, (0,1] = collect animation
 
   useFrame(({ clock }, dt) => {
     const m = mesh.current;
@@ -94,6 +63,7 @@ export default function Embers() {
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
+    if (pts.length && got.current.every((g) => g >= 1)) got.current = PTS.map(() => 0); // full loop: relight it
     rig.trail = pts.filter((_, i) => !got.current[i]);
   });
 

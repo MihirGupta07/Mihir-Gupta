@@ -336,7 +336,8 @@ function hint() {
   const { visited, embers } = getState();
   const next = TRAIL_ORDER.find((id) => !visited.includes(id));
   const lines = [
-    next && `psst, ${destById[next].name} is that way. Follow the embers`,
+    next && `${destById[next].name} is still undiscovered. Follow the embers there and press E`,
+    'the embers loop through every island, starting at the Nexus',
     embers < 5 && 'collect 5 embers, something nice happens',
     embers >= 5 && embers < 10 && `${10 - embers} more embers and a hidden bridge appears`,
     !visited.includes(SECRET.id) && 'something glows far to the west…',
