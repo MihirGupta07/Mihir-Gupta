@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import posthog from 'posthog-js';
-import { ArrowDown, ArrowUp, Compass, Flame, HelpCircle, LayoutList, Map as MapIcon, Maximize2, MessageCircle, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { ArrowDown, ArrowUp, Compass, Flame, HelpCircle, Map as MapIcon, Maximize2, MessageCircle, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { PERSONAL_INFO, EXPERIENCE } from '@/data/constants';
 import { useWorld, setState, getState, rig, unlocked } from '../store';
 import { DESTINATIONS, ISLANDS, BRIDGES, SECRET_BRIDGE, RINGS, islandById, destById, SECRET, lanternSeat, lanternAt } from '../data';
@@ -326,18 +326,18 @@ export default function Hud({ onClassic }) {
           ))}
         </nav>
         <div className="hud-tools">
-          <button onClick={startTour} aria-label="Guided tour" title="Guided tour" aria-pressed={tourStep !== null}><Compass size={17} /></button>
-          <button onClick={() => setState({ bigMap: true })} aria-label="Open the map (M)" title="Map (M)"><MapIcon size={17} /></button>
-          <button onClick={askKeeper} aria-label="Ask the wizard (T)" title="Ask the wizard (T)"><MessageCircle size={17} /></button>
-          <button onClick={() => openPanel('guestbook')} aria-label="Leave a lantern (L)" title="Guestbook (L)"><Flame size={17} /></button>
-          <button onClick={() => setState({ night: !night })} aria-label={night ? 'Switch to dusk (N)' : 'Switch to night (N)'} title="Day / night (N)" aria-pressed={night}>
-            {night ? <Moon size={17} /> : <Sun size={17} />}
+          <button onClick={startTour} title="A guided tour of every island" aria-pressed={tourStep !== null}><Compass size={17} aria-hidden /><span>Tour</span></button>
+          <button onClick={() => setState({ bigMap: true })} title="Full map (M)"><MapIcon size={17} aria-hidden /><span>Map</span></button>
+          <button onClick={askKeeper} title="Ask the wizard anything (T)"><MessageCircle size={17} aria-hidden /><span>Ask</span></button>
+          <button onClick={() => openPanel('guestbook')} title="Leave a lantern for the next visitor (L)"><Flame size={17} aria-hidden /><span>Guestbook</span></button>
+          <i className="hud-tools__sep" aria-hidden />
+          <button onClick={() => setState({ night: !night })} title="Day / night (N)" aria-pressed={night}>
+            {night ? <Moon size={17} aria-hidden /> : <Sun size={17} aria-hidden />}<span>{night ? 'Night' : 'Dusk'}</span>
           </button>
-          <button onClick={toggleAudio} aria-label={audio ? 'Mute ambient sound' : 'Play ambient sound'} title="Sound" aria-pressed={audio}>
-            {audio ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          <button onClick={toggleAudio} title="Ambient sound" aria-pressed={audio}>
+            {audio ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}<span>Sound</span>
           </button>
-          <button onClick={() => setState({ onboarding: true })} aria-label="Controls" title="Controls (H)"><HelpCircle size={17} /></button>
-          <button onClick={onClassic} aria-label="Switch to the classic site" title="Classic site"><LayoutList size={17} /></button>
+          <button onClick={() => setState({ onboarding: true })} title="Controls (H)"><HelpCircle size={17} aria-hidden /><span>Help</span></button>
         </div>
       </header>
 
@@ -353,6 +353,7 @@ export default function Hud({ onClassic }) {
         </button>
       )}
 
+      <button className="hud-classic" onClick={onClassic}>← Classic site</button>
       <Minimap />
       <BigMap />
       <RaceTimer />

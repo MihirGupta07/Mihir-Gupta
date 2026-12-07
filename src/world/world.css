@@ -143,8 +143,17 @@
 }
 .hud-nav a:hover, .hud-nav a[aria-current] { color: var(--paper); }
 .hud-nav a:hover::after, .hud-nav a[aria-current]::after { transform: scaleX(1); }
-.hud-tools { display: flex; gap: 2px; }
-.hud-tools button { display: grid; place-items: center; width: 36px; height: 36px; color: var(--muted); border-radius: 50%; transition: color 0.2s, background 0.2s; }
+.hud-tools { display: flex; align-items: center; gap: 2px; }
+/* icon over a short word, so every button says what it does */
+.hud-tools button { display: grid; justify-items: center; gap: 3px; min-width: 48px; padding: 6px 6px 4px; color: var(--muted); border-radius: 10px; transition: color 0.2s, background 0.2s; }
+.hud-tools button span { font: var(--t-label-sm); font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1; }
+.hud-tools__sep { width: 1px; height: 28px; margin: 0 6px; background: var(--rule); }
+.hud-classic {
+  position: absolute; left: 24px; bottom: 24px; z-index: 25; padding: 8px 16px; border-radius: 999px;
+  font: 500 0.875rem/1.2 var(--sans); color: var(--paper); background: rgba(9, 10, 24, 0.72); border: 1px solid var(--rule);
+  transition: border-color 0.2s, color 0.2s;
+}
+.hud-classic:hover { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 50%, transparent); }
 .hud-tools button:hover, .hud-tools button[aria-pressed='true'] { color: var(--paper); background: rgba(237, 230, 218, 0.08); }
 
 .hud-progress { position: absolute; left: 24px; top: 78px; z-index: 25; display: flex; align-items: center; gap: 6px; margin: 0; }
@@ -166,7 +175,7 @@
 .hud-prompt:hover { color: var(--paper) !important; }
 
 .minimap {
-  position: absolute; left: 24px; bottom: 24px; z-index: 25; width: 176px; padding: 10px; border-radius: var(--r-lg);
+  position: absolute; left: 24px; bottom: 72px; z-index: 25; width: 176px; padding: 10px; border-radius: var(--r-lg);
   background: rgba(9, 10, 24, 0.6); border: 1px solid var(--rule);
 }
 .minimap svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -233,7 +242,7 @@
 
 /* touch movement stick: phones and tablets only */
 .joystick {
-  display: none; position: absolute; left: 24px; bottom: 48px; z-index: 25; width: 120px; height: 120px;
+  display: none; position: absolute; left: 24px; bottom: 76px; z-index: 25; width: 120px; height: 120px;
   border-radius: 50%; background: rgba(9, 10, 24, 0.45); border: 1px solid var(--rule); touch-action: none;
 }
 .joystick__knob {
@@ -252,7 +261,7 @@
 @media (pointer: coarse) {
   .joystick { display: block; }
   .lift { display: flex; }
-  .hud-prompt { bottom: 188px !important; }
+  .hud-prompt { bottom: 216px !important; }
   /* the stick owns the bottom-left corner on touch screens (landscape phones still show the minimap) */
   .minimap { left: auto; right: 24px; width: 140px; }
 }
@@ -372,7 +381,12 @@
   .hud-tools { order: 2; margin-left: auto; }
   .hud-nav { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
   .hud-nav a { padding: 8px 10px; flex: none; }
-  .hud-progress { top: auto; bottom: 18px; left: 16px; }
+  .hud-progress { top: auto; bottom: 58px; left: 16px; }
+  .hud-classic { left: 16px; bottom: 14px; padding: 7px 14px; }
+  .hud-tools button { min-width: 0; padding: 6px; }
+  .hud-tools__sep { display: none; }
+  /* phones: icons only, the words stay for screen readers */
+  .hud-tools button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .minimap { display: none; }
   .hud-prompt { bottom: 52px; }
   .climb { top: auto; bottom: 90px; right: 16px; }
