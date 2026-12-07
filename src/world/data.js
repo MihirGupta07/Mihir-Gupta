@@ -110,7 +110,7 @@ export function lanternSeat(id, k) {
   let h = 2166136261;
   for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   const u = (n) => ((h >>> n) & 1023) / 1023;
-  return { a: u(0) * Math.PI * 2, r: 18 + u(10) * 70, y: 9 + u(20) * 22 + (k % 3), speed: 0.003 + u(5) * 0.006 };
+  return { a: u(0) * Math.PI * 2, r: 18 + u(10) * 70, y: 6 + u(20) * 12 + (k % 3), speed: 0.003 + u(5) * 0.006 };
 }
 export function lanternAt(s, t, i, out) {
   const a = s.a + t * s.speed;
