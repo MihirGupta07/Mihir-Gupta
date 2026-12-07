@@ -516,52 +516,6 @@ function Landing() {
   );
 }
 
-// The Darkroom's treasure glow: gold light welling up from the ground beside the gate, motes drifting up.
-// Walk close and it swells.
-const GLOW_AT = [1.9, 0, -0.4]; // on the island, in front of and right of the gate
-const GLOW_GOLD = '#FFC46B';
-const MOTES = 10;
-function TreasureGlow() {
-  const root = useRef(), light = useRef(), motes = useRef([]);
-  const m = useMemo(() => ({
-    glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.6, 1.1), toneMapped: false }),
-    beam: new THREE.MeshBasicMaterial({ color: srgb(GLOW_GOLD), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
-    halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(GLOW_GOLD), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
-  }), []);
-  const st = useMemo(() => ({ swell: 0, at: new THREE.Vector3() }), []);
-
-  useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime, on = Math.min(1, rig.intro * 1.5);
-    root.current.getWorldPosition(st.at);
-    const near = Math.hypot(rig.pos.x - st.at.x, rig.pos.z - st.at.z) < 4.5;
-    st.swell = THREE.MathUtils.damp(st.swell, near ? 1 : 0, 3, dt);
-    const glow = (0.55 + st.swell * 0.9 + Math.sin(t * 2.1) * 0.12) * on;
-    m.glow.color.setRGB(4 * glow, 2.6 * glow, 1.1 * glow);
-    m.beam.opacity = (0.08 + st.swell * 0.2) * on;
-    m.halo.opacity = (0.35 + st.swell * 0.5) * on;
-    if (light.current) light.current.intensity = (6 + st.swell * 18) * on;
-    motes.current.forEach((r, k) => {
-      if (!r) return;
-      const f = (t * 0.35 + k / MOTES) % 1; // each rises, fades, starts again
-      const a = k * 2.4 + t * 0.6;
-      r.position.set(Math.cos(a) * 0.35 * (1 - f), 0.2 + f * (2.2 + st.swell * 1.5), Math.sin(a) * 0.3 * (1 - f));
-      r.scale.setScalar(Math.sin(f * Math.PI) * (0.6 + st.swell * 0.6));
-    });
-  });
-
-  return (
-    <group ref={root} position={GLOW_AT}>
-      {/* a soft beam, a halo, a light, and motes drifting up */}
-      <mesh material={m.beam} position-y={1.5} raycast={() => null}><cylinderGeometry args={[0.7, 0.45, 3, 16, 1, true]} /></mesh>
-      <sprite material={m.halo} position-y={0.6} scale={4.5} raycast={() => null} />
-      <pointLight ref={light} color={GLOW_GOLD} position-y={1.2} distance={9} decay={1.6} />
-      {Array.from({ length: MOTES }, (_, k) => (
-        <mesh key={k} ref={(r) => (motes.current[k] = r)} material={m.glow} raycast={() => null}><boxGeometry args={[0.07, 0.07, 0.07]} /></mesh>
-      ))}
-    </group>
-  );
-}
-
 // Le.Anh's Nether Island. Fractions are of the model's height, measured from its mesh.
 const NETHER_HEIGHT = 14;
 const NETHER_GROUND = 0.636 * NETHER_HEIGHT; // its netherrack surface sits on the island's walking height
@@ -571,7 +525,7 @@ function Darkroom() {
   const i = islandById.darkroom;
   const face = Math.atan2(-i.x, -i.z); // the gate looks back along the way you arrive
   const open = () => travelTo('darkroom');
-  const { portal, halo } = useMemo(() => {
+  const { portal, halo, aura } = useMemo(() => {
     return {
       portal: new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -587,16 +541,21 @@ function Darkroom() {
           }`,
       }),
       halo: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
+      aura: new THREE.SpriteMaterial({ map: glowTexture(), color: srgb(PORTAL), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }),
     };
   }, []);
-  const light = useRef();
+  const light = useRef(), wash = useRef(), under = useRef();
   useFrame(({ clock, camera }) => {
     const t = clock.elapsedTime, on = Math.min(1, rig.intro * 1.5);
     const far = smooth(camera.position.distanceTo(tmpV.set(i.x, i.y, i.z)), 15, 60);
     portal.uniforms.uTime.value = t;
-    portal.uniforms.uStrength.value = on;
-    halo.opacity = (0.08 + far * 0.45 + Math.sin(t * 0.6) * 0.04) * on;
-    if (light.current) light.current.intensity = (34 + Math.sin(t * 0.6) * 6) * on;
+    const beat = 0.5 + 0.5 * Math.sin(t * 1.3); // the whole island breathes with the portal
+    portal.uniforms.uStrength.value = (2.2 + beat * 0.8) * on; // pushed past the bloom threshold so the gate blazes
+    halo.opacity = (0.4 + far * 0.3 + beat * 0.15) * on;
+    aura.opacity = (0.22 + far * 0.25 + beat * 0.1) * on;
+    if (light.current) light.current.intensity = (60 + beat * 25) * on;
+    if (wash.current) wash.current.intensity = (30 + beat * 12) * on;
+    if (under.current) under.current.intensity = (40 + beat * 15) * on;
   });
   return (
     <group position={[i.x, i.y, i.z]} rotation-y={face} {...clickable(open)}>
@@ -605,7 +564,10 @@ function Darkroom() {
       <mesh material={portal} position={GATE} renderOrder={1}><boxGeometry args={[0.095 * NETHER_HEIGHT, 0.186 * NETHER_HEIGHT, 0.02 * NETHER_HEIGHT]} /></mesh>
       <sprite material={halo} position={GATE} scale={22} raycast={() => null} />
       <pointLight ref={light} color={PORTAL} distance={32} decay={1.5} position={[GATE[0], GATE[1], 1]} />
-      <TreasureGlow />
+      {/* the whole island glows: an aura around the rock, purple light washing the top and lighting it from below */}
+      <sprite material={aura} position-y={-3} scale={40} raycast={() => null} />
+      <pointLight ref={wash} color={PORTAL} distance={22} decay={1.4} position={[0, 6, 2]} />
+      <pointLight ref={under} color={PORTAL} distance={20} decay={1.4} position={[0, -8, 0]} />
       <Label position={[0, 6, 0]} text={SECRET.name} sub="Undiscovered" color={PORTAL} onSelect={open} near={14} far={40} />
     </group>
   );
