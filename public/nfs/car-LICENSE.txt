@@ -1,0 +1,6 @@
+car.glb is adapted from "2005 BMW M3 E46 GTR - NFS Most Wanted" by Ddiaz Design
+https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63
+Licensed CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Changes: parts regrouped, simplified and compressed; manufacturer logos removed.
+This adapted file is shared under the same licence. Non-commercial use only.

@@ -29,10 +29,18 @@ function devApi() {
   };
 }
 
+// Dev only: /nfs without the trailing slash, as the hosts serve it in production.
+const nfsSlash = () => ({
+  name: 'nfs-slash',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => { req.url = req.url.replace(/^\/nfs(?=\?|$)/, '/nfs/'); next(); });
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig({
   base: './', // Use relative paths for deployment
-  plugins: [react(), devApi()],
+  plugins: [react(), devApi(), nfsSlash()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -42,6 +50,7 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     rollupOptions: {
+      input: { main: path.resolve(__dirname, 'index.html'), nfs: path.resolve(__dirname, 'nfs/index.html') },
       output: {
         manualChunks: {
           vendor: ['react', 'react-dom'],

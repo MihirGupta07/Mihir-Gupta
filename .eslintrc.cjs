@@ -26,7 +26,7 @@ module.exports = {
   plugins: ['react-refresh'],
   overrides: [
     // React Three Fiber elements take three.js props (args, position-y, castShadow, ...)
-    { files: ['src/world/scene/**/*.jsx'], rules: { 'react/no-unknown-property': 'off' } },
+    { files: ['src/world/scene/**/*.jsx', 'src/nfs/scene/**/*.jsx'], rules: { 'react/no-unknown-property': 'off' } },
   ],
   rules: {
     'react-refresh/only-export-components': [
