@@ -18,6 +18,7 @@ import { softNear, KINDS as PROP_KINDS } from '../dressing';
 import { stepCar, resetCar, inWater } from '../physics';
 import { stepTraffic } from '../traffic';
 import { stepTrain, hitTrain, crossings } from '../life';
+import { isTouch } from '../touch';
 import { rig, get, set, useGame, discover, toast, nearMiss, save, setWaypoint } from '../store';
 import { stepRush } from '../rush';
 import { stepSpeed, lens } from '../speed';
@@ -324,12 +325,18 @@ function Warm({ at, done }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
+// A phone that cannot keep up gets a coarser picture, a step at a time. ponytail: only ever goes down; a phone that cools off stays coarse until the next visit
+function Ease() {
+  const setDpr = useThree((s) => s.setDpr), gl = useThree((s) => s.gl), slow = useRef(0);
+  useFrame((_, dt) => { slow.current = rig.fps < 30 && dt < 0.2 ? slow.current + dt : 0; if (slow.current > 2.5 && gl.getPixelRatio() > 0.75) { slow.current = 0; setDpr(Math.max(0.7, gl.getPixelRatio() * 0.8)); } });
+  return null;
+}
 const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
 
 export default function Game() {
   const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => (high ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null), [high]);
   return (
-    <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
+    <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} resize={{ offsetSize: true }} dpr={high ? [1, 1.75] : [0.7, isTouch ? 1.5 : 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
       <fogExp2 attach="fog" color={w.haze[0]} density={w.fog * (high ? 1 : 1.45)} />
       <Aim at={at} />{high && <SoftShadows size={14} samples={12} focus={0.35} />}
@@ -349,7 +356,7 @@ export default function Game() {
           <SMAA />
         </EffectComposer>
       )}
-      <Warm at={at} done={() => setWarm(true)} />
+      {isTouch && <Ease />}<Warm at={at} done={() => setWarm(true)} />
     </Canvas>
   );
 }

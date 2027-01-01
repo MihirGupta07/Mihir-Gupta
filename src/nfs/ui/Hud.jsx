@@ -2,10 +2,13 @@
 // Whatever changes each frame is written straight to the DOM from tick(); React only draws the parts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { roads, placeById, DISTRICTS, PLACES } from '../city';
-import { rig, get, set, useGame, save, listed, openDossier, openPlace } from '../store';
+import { rig, get, set, useGame, save, listed, openDossier, openPlace, setSetting } from '../store';
 import { STATIONS } from '../audio';
 import { roadName } from '../physics';
 import { DIAL, angle, readout } from '../readout';
+import { release } from '../controls';
+import { isTouch } from '../touch';
+import { TouchControls } from './Touch';
 
 function useTick(draw) {
   const fn = useRef(draw); fn.current = draw;
@@ -119,7 +122,7 @@ function Radio() {
   const station = useGame((s) => s.settings.station), st = STATIONS[station];
   return (
     <Flash key={station} name="radio" value={station} ms={6000}>
-      <div className="trax"><i>{st ? 'FM' : 'OFF'}</i><div><p><b>{st ? st.name : 'Radio off'}</b><span>{st ? st.track : 'Engine only'}</span><span>N to change</span></p><em>RADIO</em></div></div>
+      <div className="trax" onClick={isTouch ? () => setSetting('station', (station + 1) % 4) : undefined}><i>{st ? 'FM' : 'OFF'}</i><div><p><b>{st ? st.name : 'Radio off'}</b><span>{st ? st.track : 'Engine only'}</span><span>{isTouch ? 'Tap' : 'N'} to change</span></p><em>RADIO</em></div></div>
     </Flash>
   );
 }
@@ -147,11 +150,11 @@ function Tutorial() {
   if (!on) return null;
   return (
     <div className="tutorial">
-      <div><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</div>
-      <div><Key>Space</Key> Handbrake</div>
-      <div><Key>Shift</Key> Nitrous</div>
-      <div><Key>Tab</Key> Map</div>
-      <p>Pull up to any amber beam to see what is inside.</p>
+      {!isTouch && <><div><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</div>
+        <div><Key>Space</Key> Handbrake</div>
+        <div><Key>Shift</Key> Nitrous</div>
+        <div><Key>Tab</Key> Map</div></>}
+      <p>Pull up to any amber beam to see what is inside.{isTouch && ' Tap the small map for all of them.'}</p>
     </div>
   );
 }
@@ -161,19 +164,20 @@ export default function Hud() {
   return (
     <div className="hud">
       <Radio />
-      <div className="panel"><button onClick={() => openDossier('resume')}>Résumé &gt;</button><button onClick={() => openDossier('contact')}>Contact &gt;</button></div>
+      {!isTouch && <div className="panel"><button onClick={() => openDossier('resume')}>Résumé &gt;</button><button onClick={() => openDossier('contact')}>Contact &gt;</button></div>}
       <div className="call" role="status">
         {toast ? <p key={toast.key}><span>{toast.kicker}</span><b>{toast.title}</b></p>
           : district && <Flash key={district} name="district" value={district} ms={3200}><p><b>{DISTRICTS[district].name}</b><span>{roadName(rig.car)}</span></p></Flash>}
       </div>
       <div className="events">
         <NearMiss />
-        {place && <button className="event prompt" onClick={() => openPlace(place.id)}><p><Key>E</Key>{place.name}</p></button>}
+        {place && <button className="event prompt" onClick={() => { release(); openPlace(place.id); }}><p>{isTouch ? 'Visit ' : <Key>E</Key>}{place.name}</p></button>}
       </div>
       {waypoint && <Target id={waypoint} />}
       {minimap && <Radar />}
       <Dial />
       <Tutorial />
+      {isTouch && <TouchControls />}
     </div>
   );
 }

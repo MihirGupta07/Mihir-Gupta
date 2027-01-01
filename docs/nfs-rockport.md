@@ -307,3 +307,17 @@ From opening the page to the title: 11.1 s before, 6.5 s after (production build
 - **What is left:** about 1 s laying out the city, 3 s building roads, ground and textures, and 1.5 s of shaders.
 
 Check: `node scripts/test-nfs-scene.mjs` covers the cells at both levels of detail.
+
+## 20. Phones
+
+A phone is anything whose main pointer is a finger (`isTouch` in `touch.js`). Desktop is unchanged: every box on seven screens sits where it did.
+
+- **Always on its side.** `#root` is the box every size is measured from (`cqh` and `cqw` in `nfs.css`, not `vh` and `vw`). Held upright, CSS turns that box a quarter clockwise. Anything that reads a finger's position must go through `gameX` and `gameSpan`. `--sl`, `--sr`, `--st` and `--sb` keep clear of the notch either way.
+- **Full screen** (`useFullScreen` in `App.jsx`). Every tap asks for it if it is off, then locks landscape. Leaving it while driving pauses. iPhones have neither for web pages, so the title says to add the game to the Home Screen; `public/nfs/app.webmanifest` and the Apple tags in `nfs/index.html` are for that.
+- **Steering.** Thumb slider, or tilting the phone. Asked on the first visit (`Steering` in `ui/Touch.jsx`), changed in Options. iPhones want permission for the sensor on every visit, which the title tap asks for. If it is refused or there is no sensor, the slider is set and the player is told.
+- **Pads** (`Pads`). What is under each finger counts, so a thumb can slide from gas to nitro. Nitro holds the gas. With tilt, brake and drift move to the left thumb.
+- **One place for input** (`controls.js`). Keys, pads and tilt all end up in `rig.input`. `physics.js` is untouched.
+- **Speed.** Phones start on Low graphics. Below 30 frames a second for 2.5 s, `Ease` in `scene/Game.jsx` makes the picture coarser, a step at a time.
+- **Not tried on a real phone.** Checked in Chrome pretending to be one, at 844x390, 740x360, 667x331, 852x393 with a notch, and upright. Full screen was checked against a stand-in, because that Chrome refuses the real one. Speed, heat, the sensor and Safari are still to be seen.
+
+Check: `node scripts/test-nfs-touch.mjs`.

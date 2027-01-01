@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { rig, get, set, useGame, save, openPlace, goBack, openScreen, setSetting } from './store';
+import { held, apply, release, leave } from './controls';
+import { isTouch, canFill } from './touch';
 import { startAudio, click, confirm } from './audio';
 import Hud from './ui/Hud';
 import { MainMenu, PauseMenu, Card, begin } from './ui/Menus';
@@ -9,7 +11,6 @@ import Dossier from './ui/Dossiers';
 
 const Game = lazy(() => import('./scene/Game'));
 const hasWebGL = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-const hasKeys = window.matchMedia('(any-pointer: fine)').matches;
 
 // Losing the 3D layer must never lose the portfolio: the menus keep working without it.
 class Boundary extends Component {
@@ -19,24 +20,17 @@ class Boundary extends Component {
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-const held = new Set();
 const MAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', ShiftLeft: 'nitro', ShiftRight: 'nitro' };
-function applyKeys() {
-  const k = (n) => (held.has(n) ? 1 : 0), i = rig.input;
-  i.gas = k('up'); i.brake = k('down'); i.steer = k('left') - k('right'); i.hand = !!k('hand');
-}
-const release = () => { held.clear(); applyKeys(); rig.input.nitro = false; rig.lookBack = false; };
 
 function useControls() {
   useEffect(() => {
-    const leave = (mode) => { release(); set({ mode }); save(); click(); };
     const down = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const { mode, near, screen, card } = get();
       if (card) { e.preventDefault(); return; }
       if (mode === 'driving') {
         const m = MAP[e.code];
-        if (m) { e.preventDefault(); held.add(m); applyKeys(); if (m === 'nitro' && !e.repeat) rig.input.nitro = true; return; }
+        if (m) { e.preventDefault(); held.add(m); apply(); if (m === 'nitro' && !e.repeat) rig.input.nitro = true; return; }
         if (e.repeat) return;
         if (e.code === 'Escape' || e.code === 'KeyP') leave('paused');
         else if (e.code === 'Tab') { e.preventDefault(); leave('map'); }
@@ -65,37 +59,48 @@ function useControls() {
         if (row && at < 0) row.querySelector('.on').focus(); else items[row ? Math.max(0, Math.min(items.length - 1, at + (back ? -1 : 1))) : (at + (back ? -1 : 1) + items.length) % items.length].focus();
       }
     };
-    const up = (e) => { const m = MAP[e.code]; if (m) { held.delete(m); applyKeys(); if (m === 'nitro') rig.input.nitro = false; } if (e.code === 'KeyB') rig.lookBack = false; };
+    const up = (e) => { const m = MAP[e.code]; if (m) { held.delete(m); apply(); if (m === 'nitro') rig.input.nitro = false; } if (e.code === 'KeyB') rig.lookBack = false; };
     const blur = () => { if (get().mode === 'driving') leave('paused'); };
     const move = (e) => {
       const { settings, mode } = get();
       if (!settings.mouse || mode !== 'driving') return;
       rig.orbit = Math.max(-2.6, Math.min(2.6, rig.orbit - e.movementX * 0.006 * settings.sensitivity)); rig.orbitIdle = 1.4;
     };
-    const first = () => startAudio();
+    const hide = () => { if (document.hidden) blur(); }, first = () => startAudio();
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
-    window.addEventListener('mousemove', move); window.addEventListener('pointerdown', first); window.addEventListener('keydown', first); window.addEventListener('pagehide', save);
+    window.addEventListener('mousemove', move); window.addEventListener('pointerdown', first); window.addEventListener('pointerup', first); window.addEventListener('keydown', first); document.addEventListener('visibilitychange', hide); window.addEventListener('pagehide', save);
     return () => {
       window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur);
-      window.removeEventListener('mousemove', move); window.removeEventListener('pointerdown', first); window.removeEventListener('keydown', first); window.removeEventListener('pagehide', save);
+      window.removeEventListener('mousemove', move); window.removeEventListener('pointerdown', first); window.removeEventListener('pointerup', first); window.removeEventListener('keydown', first); document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', save);
     };
+  }, []);
+}
+
+// A phone plays in full screen, on its side. Browsers only allow that from a tap, so every tap asks again if it has been left. nfs.css turns the page where a browser cannot.
+function useFullScreen() {
+  useEffect(() => {
+    if (!canFill) return;
+    const fill = (e) => { if (!document.fullscreenElement && !e.target.closest('a')) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); };
+    const left = () => { if (!document.fullscreenElement && get().mode === 'driving') leave('paused'); };
+    window.addEventListener('click', fill, true); document.addEventListener('fullscreenchange', left);
+    return () => { window.removeEventListener('click', fill, true); document.removeEventListener('fullscreenchange', left); };
   }, []);
 }
 
 export default function App() {
   const mode = useGame((s) => s.mode), turning = useGame((s) => s.turning), card = useGame((s) => s.card), back = useGame((s) => s.back), screen = useGame((s) => s.screen), calm = useGame((s) => s.settings.reduced);
   const [fonts, setFonts] = useState(false), [broken, setBroken] = useState(!hasWebGL);
-  useControls();
+  useControls(); useFullScreen();
   useEffect(() => { // signs are painted onto canvases, so the faces and the photographs on the billboards have to be ready first
     const go = () => setFonts(true);
     Promise.race([Promise.all([document.fonts.load('900 40px "Hanken Grotesk"'), document.fonts.load('40px "Rockport HUD"'), new Promise((r) => { const i = new Image(); i.onload = () => { rig.ads = i; r(); }; i.onerror = r; i.src = '/nfs-ads.webp'; })]), new Promise((r) => setTimeout(r, 2500))]).then(go, go);
   }, []);
   useEffect(() => { if (broken) set({ mode: 'menu' }); }, [broken]);
   return (
-    <div className={`nfs ${calm ? 'calm' : ''}`} data-mode={mode} data-front={mode === 'menu' || (mode === 'dossier' && back === 'menu') ? screen ?? 'main' : undefined} data-turning={turning || undefined}>
+    <div className={`nfs ${calm ? 'calm' : ''} ${isTouch ? 'touch' : ''}`} data-mode={mode} data-front={mode === 'menu' || (mode === 'dossier' && back === 'menu') ? screen ?? 'main' : undefined} data-turning={turning || undefined}>
       {!broken && fonts && <div className="stage"><Boundary onFail={() => setBroken(true)}><Suspense fallback={null}><Game /></Suspense></Boundary></div>}
       {(mode === 'boot' || card?.loading) && <LightBar over={!!card} />}
-      {mode === 'menu' && <MainMenu canDrive={!broken && hasKeys} why={broken ? 'Driving needs WebGL 2, which this browser has turned off.' : 'Driving needs a keyboard, so it is only on desktop.'} />}
+      {mode === 'menu' && <MainMenu canDrive={!broken} why="Driving needs WebGL 2, which this browser has turned off." />}
       {mode === 'driving' && <Hud />}
       {mode === 'paused' && <PauseMenu />}
       {mode === 'map' && <WorldMap />}

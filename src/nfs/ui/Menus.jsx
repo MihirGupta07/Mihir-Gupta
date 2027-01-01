@@ -4,6 +4,9 @@ import { DISTRICTS, districtAt } from '../city';
 import { WEATHER } from '../weather';
 import { click, confirm, startAudio, STATIONS } from '../audio';
 import { Gothic, Blot, Smear, Tag, Logo, Icon } from './Ink';
+import { Steering } from './Touch';
+import { startTilt } from '../controls';
+import { isTouch, canFill, installed, gameX, gameSpan } from '../touch';
 
 const remembered = {}; // a menu opens on the item it was left on
 /** The row of icons: [name, icon, go]. One is picked and sits in the brackets; its neighbours shrink away to either side */
@@ -13,7 +16,7 @@ function Dock({ title, items: all, as }) {
   useLayoutEffect(() => { ref.current.children[at]?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="dock page" onWheel={(e) => { if (e.timeStamp - turned.current > 140 && Math.abs(e.deltaY + e.deltaX) > 4) { turned.current = e.timeStamp; pick(at + Math.sign(e.deltaY + e.deltaX)); } }}
-      onTouchStart={(e) => { turned.current = e.touches[0].clientX; }} onTouchEnd={(e) => { const d = e.changedTouches[0].clientX - turned.current; if (Math.abs(d) > 30) pick(at - Math.sign(d)); turned.current = 0; }}>
+      onTouchStart={(e) => { turned.current = gameX(e.touches[0]); }} onTouchEnd={(e) => { const d = gameX(e.changedTouches[0]) - turned.current; if (Math.abs(d) > 30) pick(at - Math.sign(d)); turned.current = 0; }}>
       <Blot /><Tag className="gold" /><Tag className="black" />
       <Gothic as={as}>{title}</Gothic>
       <nav data-menu="row" aria-label={title} ref={ref}>
@@ -39,13 +42,16 @@ export const Hints = ({ list }) => list.filter(Boolean).map(([k, label, go]) => 
 const accept = () => { const el = document.querySelector('.dock .on'); el?.click(); };
 
 const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>.</p>;
-export const begin = () => { startAudio(); confirm(); openScreen(null); };
-function Title({ keys }) {
+export async function begin() {
+  startAudio(); confirm(); const { steering } = get().settings;
+  openScreen(isTouch && (!steering || (steering === 'tilt' && !(await startTilt()))) ? 'steering' : null); // the sensor has to be asked for on every visit, from a tap
+}
+function Title() {
   return (
     <main className="titlescreen page">
       <Tag className="black one" /><Tag className="black two" /><Logo />
-      <button className="begin" autoFocus onClick={begin}><span>{keys ? 'CLICK to continue' : 'TAP to continue'}</span></button>
-      <p className="lede">Software engineer. The work is parked around the city. <a href="/?classic">In a hurry? Read the regular portfolio.</a></p>
+      <button className="begin" autoFocus onClick={begin}><span>{isTouch ? 'TAP to continue' : 'CLICK to continue'}</span></button>
+      <p className="lede">Software engineer. The work is parked around the city. <a href="/?classic">In a hurry? Read the regular portfolio.</a>{isTouch && !canFill && !installed && <><br />For full screen: tap Share, then Add to Home Screen.</>}</p>
       <Credits />
     </main>
   );
@@ -53,7 +59,8 @@ function Title({ keys }) {
 
 export function MainMenu({ canDrive, why }) {
   const screen = useGame((s) => s.screen), hasSave = useGame((s) => s.hasSave), found = useGame((s) => s.found), seen = found.filter((id) => listed.some((p) => p.id === id)).length;
-  if (screen === 'title') return <Title keys={canDrive} />;
+  if (screen === 'title') return <Title />;
+  if (screen === 'steering') return <Steering />;
   if (screen) return <Options />;
   const where = () => { const d = DISTRICTS[districtAt(rig.road.x, rig.road.z)]; return d ? d.name : 'Rockport'; };
   return (
@@ -78,7 +85,7 @@ export function PauseMenu() {
   return (
     <div className="front paused" role="dialog" aria-label="Paused">
       <Dock title="pause menu" items={[
-        ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], ['Driver Profile', 'profile', () => openDossier('profile')],
+        ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], isTouch && ['Reset the Car', 'reset', () => { rig.wantReset = true; resume(); }], ['Driver Profile', 'profile', () => openDossier('profile')],
         ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')], ['Quit to Main Menu', 'exit', toMenu],
       ]} />
       <Plate name="Mihir" hints={[['Esc', 'Resume', () => { click(); resume(); }], ['Enter', 'Accept', accept]]} />
@@ -87,21 +94,23 @@ export function PauseMenu() {
 }
 
 const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['Esc', 'Pause']];
+const THUMBS = [['Left thumb', 'Steer, with the slider'], ['Turn the phone', 'Steer, with tilt'], ['Gas', 'Accelerate'], ['Brake', 'Brake, reverse'], ['Drift', 'Handbrake'], ['Nitro', 'Nitrous, and gas'], ['Small map', 'World map'], ['Name bar', 'Pull in at a location'], ['Radio', 'Next radio station']];
 const LEVELS = Array.from({ length: 11 }, (_, i) => [i / 10, `${i * 10}%`]), ONOFF = [[false, 'Off'], [true, 'On']];
 const ROWS = [
+  ...(isTouch ? [['steering', 'Steering', [['slider', 'Thumb slider'], ['tilt', 'Tilt the phone']]]] : []),
   ['sfx', 'Engine and Effects', LEVELS], ['city', 'City Sounds', LEVELS], ['music', 'Radio Volume', LEVELS], ['station', 'Station', [...STATIONS.map((s, i) => [i, s.name]), [3, 'Off']]],
   ['quality', 'Graphics', [['low', 'Low'], ['high', 'High']]], ['blur', 'Motion Blur', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]], ['weather', 'Weather', Object.entries(WEATHER).map(([k, w]) => [k, w.name])],
-  ['life', 'People and Trains', ONOFF], ['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS], ['reduced', 'Reduced Motion', ONOFF],
+  ['life', 'People and Trains', ONOFF], ...(isTouch ? [['sensitivity', 'Steering Sensitivity', LEVELS]] : [['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS]]), ['reduced', 'Reduced Motion', ONOFF],
 ];
 function Row({ k, label, opts, first }) {
-  const v = useGame((s) => s.settings[k]), bar = opts === LEVELS, at = bar ? Math.round(v * 10) : Math.max(0, opts.findIndex(([o]) => o === v));
-  const step = (d) => { const to = bar ? Math.min(10, Math.max(0, at + d)) : (at + d + opts.length) % opts.length; if (to !== at) { click(); setSetting(k, opts[to][0]); } };
+  const v = useGame((s) => s.settings[k]), [note, setNote] = useState(null), bar = opts === LEVELS, at = bar ? Math.round(v * 10) : Math.max(0, opts.findIndex(([o]) => o === v));
+  const step = (d) => { const to = bar ? Math.min(10, Math.max(0, at + d)) : (at + d + opts.length) % opts.length; if (to === at) return; click(); setSetting(k, opts[to][0]); if (opts[to][0] === 'tilt') startTilt().then((ok) => ok || (setSetting(k, 'slider'), setNote('No tilt sensor'))); };
   return (
     <div className="opt" role="spinbutton" tabIndex={0} autoFocus={first} aria-label={label} aria-valuenow={at} aria-valuemin={0} aria-valuemax={opts.length - 1} aria-valuetext={opts[at][1]}
       ref={first ? (el) => { if (el && !el.dataset.met) { el.dataset.met = 1; el.focus({ preventScroll: true }); } } : undefined} onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click}
       onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } else if (e.key === 'Enter') step(1); }}>
       <span>{label}</span><i className="arrow left" onClick={() => step(-1)} />
-      {bar ? <b className="level" style={{ '--v': at / 10 }} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); step(Math.round(((e.clientX - b.left) / b.width) * 10) - at); }} /> : <b onClick={() => step(1)}>{opts[at][1]}</b>}<i className="arrow" onClick={() => step(1)} />
+      {bar ? <b className="level" style={{ '--v': at / 10 }} onClick={(e) => { const [from, long] = gameSpan(e.currentTarget); step(Math.round(((gameX(e) - from) / long) * 10) - at); }} /> : <b onClick={() => step(1)}>{note && !at ? note : opts[at][1]}</b>}<i className="arrow" onClick={() => step(1)} />
     </div>
   );
 }
@@ -113,7 +122,7 @@ function Options() {
       <div className="panels" data-menu>
         <section className="hatched">{ROWS.map(([k, label, opts], i) => <Row key={k} k={k} label={label} opts={opts} first={!i} />)}
           <button className="opt" onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click} onBlur={() => setSure(false)} onClick={() => (sure ? resetGame() : setSure(true))}><span>Discoveries and Options</span><i /><b>{sure ? 'Erase it all?' : 'Reset'}</b><i /></button></section>
-        <dl className="controls hatched">{CONTROLS.map(([k, v]) => <div key={k}><dt>{v}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl>
+        <dl className="controls hatched">{(isTouch ? THUMBS : CONTROLS).map(([k, v]) => <div key={k}><dt>{v}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl>
       </div>
       <div className="hints"><Hints list={[['Esc', 'Back', back]]} /></div>
       <Credits />

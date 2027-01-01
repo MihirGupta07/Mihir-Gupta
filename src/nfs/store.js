@@ -5,6 +5,7 @@ import { makeCar, resetCar } from './physics';
 import { makeRush } from './rush';
 import { makeSpeed } from './speed';
 import { swing } from './audio';
+import { isTouch } from './touch';
 
 const SAVE = 'mg-nfs';
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE)) ?? {}; } catch { return {}; } };
@@ -12,7 +13,7 @@ const saved = load();
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 
-export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, reduced };
+export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak || isTouch ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, steering: null, reduced }; // steering: slider or tilt, on a phone. Null until it has been asked
 let state = {
   mode: 'boot', // boot, menu, driving, paused, map, dossier
   turning: false, // a menu page is fading out
@@ -105,7 +106,7 @@ export function setWaypoint(id) {
 export function resetGame() {
   try { localStorage.removeItem(SAVE); } catch { /* private mode */ }
   rig.road = makeCar(SPAWN); rig.car = makeCar(YARD); rig.path = null;
-  set({ found: [], waypoint: null, hasSave: false, tutorial: true, settings: DEFAULTS, mode: 'menu', screen: null, near: null });
+  set({ found: [], waypoint: null, hasSave: false, tutorial: true, settings: DEFAULTS, mode: 'menu', screen: isTouch ? 'steering' : null, near: null });
 }
 export const listed = PLACES.filter((p) => !p.hidden);
 if (import.meta.env.DEV) window.__nfs = { get, set, rig, drive, turn, cut, toMenu, openPlace, setWaypoint, makeCar };
