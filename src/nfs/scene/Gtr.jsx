@@ -55,11 +55,11 @@ function Gtr({ apiRef, source }) {
     const slow = Math.abs(c.vf) < 14 && get().mode === 'driving';
     for (const [side, s] of [['L', 1], ['R', -1]]) {
       const blink = slow && c.steer * s > 0.5 && on;
-      L[`tail${side}`].emissiveIntensity = (stop ? 7 : 0.7) + (blink ? 4 : 0);
+      L[`tail${side}`].emissiveIntensity = (stop ? 7 : c.boosting ? 6 : 0.7) + (blink ? 4 : 0);
       L[`head${side}`].emissiveIntensity = blink ? 6 : 3.2;
     }
     rev.current.visible = c.gear === 0 && c.vf < -0.5;
-    flames.current.visible = c.boosting; flames.current.scale.z = 0.7 + Math.random() * 0.7;
+    flames.current.visible = c.boosting; flames.current.scale.z = 0.3 + Math.random() * 0.3;
   });
   return (
     <group ref={apiRef}>

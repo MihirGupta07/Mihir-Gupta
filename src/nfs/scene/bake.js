@@ -1,6 +1,6 @@
 // Light baked once at load into one top-down map of the city, so distant ground costs a texture read.
 // Red: sunlight left after building and tree shadows. Green: light from lamps, shopfronts, entrances, floodlights and tunnel strips. Blue: sky visible beside walls, none in a tunnel.
-const SHOPPY = ['walkup', 'block', 'diner', 'gas', 'plaza'], GRAND = ['tower', 'deco', 'office', 'hotel'], WORKS = ['shed', 'mill', 'factory', 'storage', 'depot'];
+const SHOPPY = ['walkup', 'block', 'diner', 'gas', 'plaza', 'garage', 'dealer'], GRAND = ['tower', 'deco', 'office', 'hotel'], WORKS = ['shed', 'mill', 'factory', 'storage', 'depot'];
 import * as THREE from 'three';
 import { solids, trees, lamps, roads, front, kerbGap } from '../city';
 import { props } from '../dressing';
@@ -11,7 +11,7 @@ export const SPAN = 1900;
 const foot = (b, m = 0) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => { const x = p * (b.w / 2 + m), z = q * (b.d / 2 + m); return [b.x + x * c + z * s, b.z - x * s + z * c]; }); };
 const fill = (g, pts) => { g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](x, z)); g.closePath(); g.fill(); };
 
-// What people have paved over. Red: how much. Green: tarmac, where there is none it is concrete
+// What people have paved over. Red: how much. Green: tarmac, where there is none it is concrete. Blue: fallen leaves
 export function paveLots(S = 2048) {
   const k = S / SPAN;
   const c = canvas(S, S, (g) => {
@@ -22,6 +22,8 @@ export function paveLots(S = 2048) {
       if (b.use === 'house') { const s = (b.seed * 50) % 1 < 0.5 ? -1 : 1; way(b, s * b.w * 0.36, 3, (b.seed * 90) % 1 < 0.4 ? '#ff0' : '#f00'); way(b, -s * b.w * 0.1, 1.5, '#f00'); continue; }
       const works = WORKS.includes(b.use) || b.use === 'tanks'; g.fillStyle = works ? '#ff0' : '#f00'; fill(g, foot(b, works ? 6.5 : 4.5)); way(b, 0, works ? b.w * 0.8 : b.w + 4, g.fillStyle, 30);
     }
+    g.globalCompositeOperation = 'lighter'; const drift = canvas(64, 64, (q) => { const r = q.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,255,.62)'); r.addColorStop(0.5, 'rgba(0,0,255,.3)'); r.addColorStop(1, 'rgba(0,0,255,0)'); q.fillStyle = r; q.fillRect(0, 0, 64, 64); });
+    for (const t of trees) if (!t.palm && t.kind !== 'pine' && t.kind !== 'fir') { const r = (3 + ((t.seed * 31) % 1) * 2.4) * t.size; g.drawImage(drift, t.x - r + 0.8, t.z - r - 0.6, r * 2, r * 2); } // the wind blows them one way
   });
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t;
 }

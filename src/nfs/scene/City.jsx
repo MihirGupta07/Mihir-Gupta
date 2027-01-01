@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { PROJECTS, PERSONAL_INFO } from '@/data/constants';
 import {
-  roads, land, trees, lamps, boards, signals, NODES, adj, pointOnEdge, PLACES, PLAZA, WATER_Y, waterMask,
+  roads, land, lamps, boards, signals, NODES, adj, pointOnEdge, PLACES, PLAZA, WATER_Y, waterMask,
   districtAt, greenNS, amber, rng, kerbGap,
 } from '../city';
 import { Builder } from './build';
@@ -17,8 +17,9 @@ import { buildProps, LOOKS } from './props';
 import { props, wires, KINDS } from '../dressing';
 import { pylons } from '../structures';
 import { ARMS } from './works';
-import { cutouts, wear, roadSheet, roadSigns, plainTexture, grain, fronts, leafTexture, signTexture, posterTexture, trimSheet, atlas } from './textures';
+import { cutouts, wear, roadSheet, roadSigns, plainTexture, grain, fronts, signTexture, posterTexture, trimSheet, atlas } from './textures';
 import { projectFor } from '../content';
+import { Grass } from './Trees';
 import { rig, get } from '../store';
 
 const std = (o) => surface(new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }), {}); // plain, but lit and hazed like everything else
@@ -82,15 +83,15 @@ function Terrain({ mat }) {
   return cells.map(([lod], i) => <primitive key={i} object={lod} />);
 }
 
-export function Ground() {
+export function Ground({ blades }) {
   const m = useMemo(() => {
     const B = buildRoads(), concT = plainTexture('#b3aa98', 5, 9000, 0.09), soil = plainTexture('#e6e2d8', 1, 20000, 0.12), rough = grain(5, { bump: 0.35 });
     U.uBake.value = bakeGround(); U.uLots.value = paveLots();
-    const soilMat = surface(std({ map: soil, vertexColors: true, ...grain(1, { size: 3, bump: 0.5, strength: 0.9 }) }), { macro: 0.5, caustic: 1, bake: 1, lots: 1 });
+    const soilMat = surface(std({ map: soil, vertexColors: true, ...grain(1, { size: 3, bump: 0.5, strength: 0.9 }) }), { macro: 0.5, caustic: 1, bake: 1, lots: 1, litter: 1 });
     return { soilMat, parts: [
-      [B.walk.geo(), surface(std({ map: plainTexture('#a9a294', 2, 5000, 0.1, 2), side: THREE.DoubleSide, ...grain(2, { slabs: 2, bump: 0.35 }), ...layer(1) }), { macro: 0.3, wet: 0.36, bake: 1 })],
-      [B.road.geo(), surface(std({ ...roadSheet(), ...layer(4) }), { macro: 0.32, wet: 0.5, bake: 1 })],
-      [B.patch.geo(), surface(std({ map: plainTexture('#4c4946', 7, 9000, 0.12), ...grain(7, { rough: 180, size: 1.4, bump: 0.6 }), ...layer(7) }), { macro: 0.32, wet: 0.5, bake: 1 }), false, 150],
+      [B.walk.geo(), surface(std({ map: plainTexture('#a9a294', 2, 5000, 0.1, 2), side: THREE.DoubleSide, ...grain(2, { slabs: 2, bump: 0.25, strength: 0.9 }), ...layer(1) }), { macro: 0.3, wet: 0.36, bake: 1, litter: 0.55 })],
+      [B.road.geo(), surface(std({ ...roadSheet(), ...layer(4) }), { macro: 0.32, wet: 0.5, bake: 1, litter: 0.4, worn: 1 })],
+      [B.patch.geo(), surface(std({ map: plainTexture('#68635a', 7, 9000, 0.12), ...grain(7, { rough: 180, size: 1.2, bump: 0.3, strength: 0.7 }), ...layer(7) }), { macro: 0.32, wet: 0.5, bake: 1, worn: 1 }), false, 150],
       [B.paint.geo(), surface(std({ vertexColors: true, roughness: 0.62, ...layer(9) }), { wet: 0.5, bake: 1 })],
       [B.decal.geo(), surface(std({ map: wear(), vertexColors: true, transparent: true, depthWrite: false, ...layer(11) }), { wet: 0.5, bake: 1 }), false, 140],
       [B.conc.geo(), surface(std({ map: concT, vertexColors: true, side: THREE.DoubleSide, ...rough }), { macro: 0.35, caustic: 1 }), true],
@@ -106,6 +107,7 @@ export function Ground() {
       <Terrain mat={m.soilMat} />
       {m.parts.map(([g, mat, cast, reach], i) => <Chunks key={i} geo={g} mat={mat} cast={!!cast} reach={reach} size={240} />)}
       <Water />
+      {blades && <Grass reach={blades[0]} density={blades[1]} />}
     </>
   );
 }
@@ -156,7 +158,7 @@ export function Buildings({ reach = 90 }) {
     const { cells, names, size } = buildAll(), bright = new THREE.Color().setScalar(BRIGHT), props = new Builder(TRIMS);
     buildSetpieces(props);
     const wall = surface(std({ ...trimSheet(), vertexColors: true, color: bright, side: THREE.DoubleSide }), { macro: 0.3, fold: [1 / 4, 256 / SHEET_H], foldAt: 4 });
-    const front = surface(std({ ...fronts(), vertexColors: true, color: bright, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 1.6, metalness: 0.12, envMapIntensity: 1.2 }), { fold: [1 / 4, 512 / FRONT.h], glow: 1 });
+    const front = surface(std({ ...fronts(rig.ads), vertexColors: true, color: bright, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 1.6, metalness: 0.12, envMapIntensity: 1.2 }), { fold: [1 / 4, 512 / FRONT.h], glow: 1 });
     // name boards share one texture: ordinary signs take a slot, the two posters take two
     const signs = names.map(({ p, o, boxes, title }) => ({ o, boxes, image: nameBoard(p, title) }));
     let slot = 0; const pictures = [];
@@ -242,12 +244,12 @@ function Wires() { // power lines, sagging between the poles
 // ---------- portfolio places ----------
 const ACCENT = { profile: '#f0a21c', rapsheet: '#4d86ff', project: '#f0a21c', career: '#e8d8b0', education: '#e8d8b0', skills: '#ff6a2a', resume: '#f0a21c', contact: '#f0a21c', secret: '#7dff9a' };
 function nameBoard(p, title) { // no place: the car park, or a landmark with its own [name, line, colour]
-  if (title) return signTexture(title[0], title[1], { accent: title[2], ...(title[1] ? {} : { bg: '#8d958b', fg: '#8c2419', accent: '#8d958b' }) }).image;
-  if (!p) return signTexture('ROCKPORT GARAGE', 'Open to the roof', { accent: '#f0a21c' }).image;
+  if (title) return signTexture(title[0], title[1], title[1] ? {} : { bg: '#8d958b', fg: '#8c2419' }).image;
+  if (!p) return signTexture('ROCKPORT GARAGE', 'OPEN TO THE ROOF').image;
   const project = projectFor(p.id), a = ACCENT[p.type];
   const sub = { profile: 'Driver profile', rapsheet: 'Education and milestones', career: 'Career', education: 'Education and research', skills: 'Skills and tuning', secret: 'Knock twice' }[p.type];
-  return (p.look === 'billboard' ? posterTexture(p.type === 'resume' ? 'RÉSUMÉ' : 'HIRE THE DRIVER', p.type === 'resume' ? `${PERSONAL_INFO.name} · pull over to download` : 'Next exit: contact', null, a)
-    : signTexture(p.name.toUpperCase(), project ? project.title : sub, { accent: a })).image;
+  return (p.look === 'billboard' ? posterTexture(p.type === 'resume' ? 'RÉSUMÉ' : 'HIRE THE DRIVER', p.type === 'resume' ? `${PERSONAL_INFO.name} · pull over to download` : 'Next exit: contact', p.type === 'resume' ? [rig.ads, 0, 30, 440, 220] : [rig.ads, 512, 550, 440, 220], a)
+    : signTexture(p.name.toUpperCase(), (project ? project.title : sub)?.toUpperCase())).image;
 }
 
 // The markers you pull into: a ring on the ground and a beam you can see down the street. All of them in two draws.
@@ -293,86 +295,11 @@ function Inst({ items, geometry, material, at, color, cast = true, meshRef }) {
   return <instancedMesh ref={ref} args={[geometry, material, items.length]} castShadow={cast} receiveShadow />;
 }
 
-// Crossed leaf cards gathered into a few uneven clumps on forked branches, each lit as its own round mass with the whole crown behind it
-const CLUMPS = [[0.1, 5.5, 0, 1.5], [1.35, 4.5, 0.5, 1.15], [-1.2, 4.75, 0.75, 1.1], [-0.5, 4.2, -1.3, 1.1], [0.85, 5.2, -1, 1], [-0.45, 6.55, 0.25, 0.95]];
-function canopy() {
-  const R = rng(8), p = [], n = [], uv = [], v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const [cx, cy, cz, r] of CLUMPS) for (let i = 0, m = Math.round(r * 5.2); i < m; i++) {
-    const a = i * 2.4 + cx, h = 1 - ((i + 0.5) / m) * 1.7, f = Math.sqrt(Math.max(0, 1 - h * h)) * 0.72, c = [cx + Math.cos(a) * f * r, cy + h * r * 0.66, cz + Math.sin(a) * f * r], s = r * (0.72 + R() * 0.3);
-    q.setFromEuler(e.set(R() * 1.6 - 0.8, R() * 6.28, R() * 1.2));
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
-      v.set(x * s, y * s, 0).applyQuaternion(q); p.push(c[0] + v.x, c[1] + v.y, c[2] + v.z); uv.push((x + 1) / 2, (y + 1) / 2);
-      const X = c[0] + v.x, Y = c[1] + v.y, Z = c[2] + v.z; v.set((X - cx) * 1.1 + X * 0.35, (Y - cy) * 1.2 + (Y - 4.6) * 0.45, (Z - cz) * 1.1 + Z * 0.35).normalize(); n.push(v.x, v.y, v.z);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return g;
-}
-const limb = ([ax, ay, az], [bx, by, bz], r) => { const d = new THREE.Vector3(bx - ax, by - ay, bz - az), l = d.length(); return new THREE.CylinderGeometry(r * 0.5, r, l, 5, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate(ax, ay, az); };
-const AUTUMN = ['#7d6a2c', '#8c5524', '#5f6630', '#8f7030', '#6a4a24', '#4f5c2e', '#56602f', '#736a34'].map((c) => new THREE.Color(c));
-// no two alike: some broad, some drawn up tall
-const build = (t) => { if (t.palm) return t.size; const a = (t.seed * 37) % 1, w = t.size * (1.15 - a * 0.45); return [w, t.size * (0.85 + a * 0.5), w]; };
-const treeAt = (t) => compose(t.x, t.y - 0.1, t.z, t.seed * 6.28, build(t));
-const treeTint = (t) => AUTUMN[Math.floor(t.seed * AUTUMN.length)];
-
 // A fixed set of instances handed out again to whatever is close, whenever the camera has moved far enough to matter.
 // Nothing is created or thrown away while driving.
 const POOL = 220, moved = (last, at, by) => last.distanceToSquared(at) > by * by;
 function fill(mesh, i, matrix, color) { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); }
 function done(mesh, n) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
-
-// Photographs both trees once, side by side; distant trees are that picture on a card that turns to face you
-const CARD = [9, 10.4, -0.4]; // width, height, foot, in metres
-function photograph(gl, g) {
-  const rt = new THREE.WebGLRenderTarget(512, 296, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
-  const cam = new THREE.OrthographicCamera(-CARD[0] / 2, CARD[0] / 2, CARD[1] + CARD[2], CARD[2], 0.1, 40), scene = new THREE.Scene(), before = gl.getRenderTarget(), auto = gl.autoClear, colour = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha();
-  cam.position.z = 20;
-  const leaf = new THREE.MeshBasicMaterial({ map: g.leaves.map, alphaTest: 0.45, side: THREE.DoubleSide }), bark = new THREE.MeshBasicMaterial({ color: '#8a6a48' }), frond = new THREE.MeshBasicMaterial({ color: '#66702f', side: THREE.DoubleSide });
-  const pair = [[[g.leaf, leaf], [g.trunk, bark]], [[g.palm, frond], [g.stem, bark]]].map((list) => { const o = new THREE.Group(); for (const [geo, m] of list) o.add(new THREE.Mesh(geo, m)); scene.add(o); return o; });
-  gl.setRenderTarget(rt); gl.setClearColor('#6b5c3a', 0); gl.clear(); gl.autoClear = false;
-  pair.forEach((o, i) => { pair.forEach((q) => { q.visible = q === o; }); rt.viewport.set(i * 256, 0, 256, 296); gl.setRenderTarget(rt); gl.render(scene, cam); });
-  rt.viewport.set(0, 0, 512, 296); gl.setRenderTarget(before); gl.autoClear = auto; gl.setClearColor(colour, alpha);
-  for (const m of [leaf, bark, frond]) m.dispose();
-  return rt;
-}
-export function Trees({ reach = 130 }) {
-  const gl = useThree((s) => s.gl), refs = useRef([]), last = useRef(new THREE.Vector3(1e6, 0, 0));
-  const g = useMemo(() => {
-    const join = (list) => { const p = []; for (const q of list) p.push(...(q.index ? q.toNonIndexed() : q).attributes.position.array); const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.computeVertexNormals(); return o; };
-    const frond = [];
-    for (let i = 0; i < 9; i++) { const f = new THREE.PlaneGeometry(0.8, 3.4, 1, 3), a = f.attributes.position; for (let k = 0; k < a.count; k++) { const t = a.getY(k) / 3.4 + 0.5; a.setXYZ(k, a.getX(k) * (1 - t * 0.8), 0.7 * Math.sin(t * 2.2) - t * t * 1.9, t * 3.2); } f.rotateY((i / 9) * 6.283); f.translate(0.5, 7.8, 0); frond.push(f); }
-    const o = {
-      leaf: canopy(), trunk: join([limb([0, -0.3, 0], [0.06, 2.9, 0.04], 0.27), ...CLUMPS.slice(0, 5).map(([x, y, z], i) => limb([0.05, 1.9 + i * 0.25, 0.03], [x * 0.8, y, z * 0.8], 0.12))]),
-      palm: join(frond), stem: new THREE.CylinderGeometry(0.15, 0.27, 8, 6).translate(0.25, 3.9, 0),
-      bark: std({ color: '#5c4630' }), leaves: surface(std({ map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide }), { sss: 1 }), palms: surface(std({ color: '#66702f', side: THREE.DoubleSide }), { sss: 0.8 }),
-    };
-    o.photo = photograph(gl, o);
-    o.card = new THREE.PlaneGeometry(CARD[0], CARD[1]).translate(0, CARD[1] / 2 + CARD[2], 0);
-    o.kind = new THREE.InstancedBufferAttribute(new Float32Array(trees.length), 1); o.card.setAttribute('kind', o.kind);
-    o.far = surface(std({ map: o.photo.texture, alphaTest: 0.4, side: THREE.DoubleSide }), { sss: 0.7, billboard: 1 });
-    return o;
-  }, [gl]);
-  useEffect(() => () => g.photo.dispose(), [g]);
-  useFrame(({ camera }) => {
-    if (!moved(last.current, camera.position, 5)) return;
-    last.current.copy(camera.position);
-    const [leaf, trunk, palm, stem, far] = refs.current, { x, z } = camera.position;
-    let a = 0, b = 0, c = 0;
-    for (const t of trees) {
-      if ((t.x - x) ** 2 + (t.z - z) ** 2 > reach * reach || (t.palm ? b : a) === POOL) { g.kind.array[c] = +t.palm; fill(far, c++, compose(t.x, t.y - 0.1, t.z, 0, build(t)), t.palm ? WHITE : treeTint(t)); continue; }
-      const m = treeAt(t);
-      if (t.palm) { fill(palm, b, m); fill(stem, b++, m); } else { fill(leaf, a, m, treeTint(t)); fill(trunk, a++, m); }
-    }
-    done(leaf, a); done(trunk, a); done(palm, b); done(stem, b); done(far, c); g.kind.needsUpdate = true;
-  });
-  return (
-    <>
-      {[[g.leaf, g.leaves], [g.trunk, g.bark], [g.palm, g.palms], [g.stem, g.bark]].map(([geo, m], i) => <instancedMesh key={i} ref={(o) => { refs.current[i] = o; }} args={[geo, m, POOL]} castShadow receiveShadow frustumCulled={false} />)}
-      <instancedMesh ref={(o) => { refs.current[4] = o; }} args={[g.card, g.far, trees.length]} frustumCulled={false} />
-    </>
-  );
-}
 
 // Street lamps fall over when you clip them, and are back on their feet once you have left.
 // The lit heads show from afar; the poles come from a pool.

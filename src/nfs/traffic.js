@@ -2,15 +2,15 @@
 // Close to you it is steered every step. Further off it thinks less often and runs along its lane as if on rails.
 import { adj, edges, roads, pointOnEdge, signals, greenNS, amber, nearestEdge, rng, solidsNear, canEnter, districtAt, kerbside, PARK } from './city.js';
 import { bounce, CIRCLES, RADIUS } from './physics.js';
-import { crossings } from './life.js';
+import { crossings, afoot } from './life.js';
 import { FLEET } from './scene/vehicles.js';
 
 const LIMIT = { highway: 24, boulevard: 15, avenue: 14, street: 11, industrial: 12, ramp: 12, residential: 9 };
 const RANK = { highway: 4, boulevard: 3, avenue: 3, street: 2, industrial: 2, residential: 1, ramp: 0 }; // who has priority where roads meet; a ring beats everything
 // What drives where; more entries, more likely
 const MIX = Object.fromEntries(Object.entries({
-  downtown: 'sedan sedan hatch coupe wagon suv taxi taxi taxi van stepvan bus truck', camden: 'sedan hatch hatch wagon suv pickup coupe van stepvan bus taxi', rosewood: 'sedan hatch wagon wagon suv suv pickup stepvan',
-  industrial: 'truck truck tipper flatbed flatbed van van pickup sedan stepvan', highway: 'sedan sedan hatch wagon suv suv coupe pickup van truck truck tipper flatbed bus',
+  downtown: 'sedan classic hatch coupe wagon suv taxi taxi taxi van stepvan bus truck', camden: 'sedan classic hatch wagon suv pickup coupe van stepvan bus taxi', rosewood: 'sedan hatch classic wagon suv suv pickup stepvan',
+  industrial: 'truck truck tipper flatbed flatbed van van pickup classic stepvan', highway: 'sedan sedan hatch wagon suv suv coupe pickup van truck truck tipper flatbed bus',
 }).map(([k, v]) => [k, v.split(' ')]));
 export const NEAR = 45, FAR = 180, GONE = 340;
 const R = rng(77);
@@ -123,6 +123,7 @@ function decide(v, all, car, time, dt) {
   const pace = Math.hypot(car.vx, car.vz);
   mind(car, 2.2, 0.92, pace, car.yaw);
   for (const o of all) if (o !== v && Math.abs(o.x - v.x) < reach && Math.abs(o.z - v.z) < reach) mind(o, o.L / 2, o.W / 2, o.knock > 0 ? 0 : o.v, o.yaw);
+  for (const o of afoot) if (Math.abs(o.x - v.x) < reach && Math.abs(o.z - v.z) < reach) mind(o, 0.5, 0.9, 0, o.yaw); // people crossing
 
   // Room to one side? No one in it for as far as it takes, and it is still our side of any barrier
   const room = (to) => {

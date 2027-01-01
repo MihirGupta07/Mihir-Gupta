@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Effect, EffectAttribute } from 'postprocessing';
 import { WATER_Y } from '../city';
-import { rig } from '../store';
+import { rig, get } from '../store';
+import { streak, TAPS } from '../speed';
 import { brief } from './stream';
 import { SUN, U, sunRef } from './shading';
 
@@ -75,6 +76,89 @@ class GradeEffect extends Effect { constructor() { super('GradeEffect', `${GRADE
 export const Grade = forwardRef(function Grade(_, ref) { const e = useMemo(() => new GradeEffect(), []); return <primitive ref={ref} object={e} dispose={null} />; });
 const PARS = THREE.ShaderChunk.tonemapping_pars_fragment;
 if (!PARS.includes('rockport')) THREE.ShaderChunk.tonemapping_pars_fragment = PARS.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return rockport(ACESFilmicToneMapping(color)); }`);
+
+// ---------- motion blur ----------
+// One pass, two parts added together, as in the 2005 game:
+//  - what really moved: each pixel's path since the last frame, from its depth and the two camera positions. This is the sideways smear in a slide.
+//  - streaks: everything, near or far, drawn out from the point the car is heading for, more the further from it. The middle of the road stays clear.
+// The player's car is left sharp, and the nearest vehicles carry their own speed so they stay clear enough to dodge. Nitrous also drags the tail lights towards the camera.
+const BLUR = `
+  uniform mat4 uInv, uPrev, uCar, uNear[NEAR]; uniform vec3 uSize[NEAR], uMoved[NEAR]; uniform vec4 uBox, uLamps; uniform float uLampW; uniform vec2 uFocus; uniform float uShutter, uStreak, uBoost, uMost; uniform int uTaps;
+  bool inBox(vec2 p){ return p.x > uBox.x && p.y > uBox.y && p.x < uBox.z && p.y < uBox.w; }
+  bool own(vec2 p){ // the player's car. The box it fills on screen is known, so only pixels in there read the depth
+    if (!inBox(p)) return false;
+    vec4 w = uInv * vec4(vec3(p, readDepth(p)) * 2. - 1., 1.); vec3 q = (uCar * vec4(w.xyz / w.w, 1.)).xyz;
+    return abs(q.x) < (q.y > .9 ? 1.32 : 1.06) && q.y > .13 && q.y < 1.6 && abs(q.z) < 2.42;
+  }
+  float beam(vec2 uv, vec2 lamp){ // from a tail lamp down over the bumper and along the road, away from a point above the horizon
+    vec2 k = vec2(aspect, 1.), d = normalize((lamp - uFocus - vec2(0., .13)) * k), p = (uv - lamp) * k; float s = dot(p, d), e = abs(dot(p, vec2(-d.y, d.x))) / (uLampW * (1. + s * 3.));
+    return s < 0. ? 0. : exp(-e * e * 1.6) * exp(-s * 5.5) * smoothstep(0., .02, s) * (.8 + .2 * cos(e * 9.));
+  }
+  void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor){
+    outputColor = inputColor;
+    if (uShutter + uStreak < .002) return;
+    vec2 c = uv - uFocus; float r = length(c * vec2(1., .85)), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    if (uBoost * uLampW > 0. && c.y < .1) outputColor.rgb += (beam(uv, uLamps.xy) + beam(uv, uLamps.zw)) * uBoost * vec3(2.1, .13, .08);
+    if (own(uv)) return;
+    vec4 w = uInv * vec4(vec3(uv, depth) * 2. - 1., 1.); w /= w.w; vec3 back = vec3(0.); float soft = 1.;
+    for (int i = 0; i < NEAR; i++) { vec3 q = (uNear[i] * w).xyz; if (abs(q.x) < uSize[i].x && q.y > .1 && q.y < uSize[i].y && abs(q.z) < uSize[i].z) { back = uMoved[i]; soft = .45; } }
+    vec4 p = uPrev * vec4(w.xyz - back, 1.);
+    vec2 v = p.w > .05 ? (uv - (p.xy / p.w * .5 + .5)) * uShutter : vec2(0.);
+    v *= min(1., .07 / max(length(v), 1e-4)); v += c * uStreak * smoothstep(.06, .5, r) * soft;
+    float l = length(v);
+    if (l > .0015) {
+      v *= min(1., uMost / l); int taps = min(uTaps, 4 + int(l * 160.)); float n = 1.; vec3 sum = inputColor.rgb;
+      for (int i = 0; i < 16; i++) {
+        if (i >= taps) break;
+        vec2 at = uv + v * ((float(i) + j) / float(taps) - .5); if (own(at)) continue;
+        vec3 t = min(texture2D(inputBuffer, at).rgb, vec3(14.)); float k = 1. + min(dot(t, vec3(.33)), 3.) * .35; sum += t * k; n += k; // bright things draw the longer streak
+      }
+      outputColor.rgb += sum / n - inputColor.rgb;
+    }
+  }`;
+const NEAR = 5; // vehicles that get their own speed
+const now = new THREE.Matrix4(), carAt = new THREE.Matrix4(), turn = new THREE.Euler(), at = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), spin = new THREE.Quaternion();
+class MotionBlurEffect extends Effect {
+  constructor(camera) {
+    const u = (v) => new THREE.Uniform(v), five = (K) => u(Array.from({ length: NEAR }, () => new K()));
+    super('MotionBlurEffect', BLUR, {
+      attributes: EffectAttribute.DEPTH | EffectAttribute.CONVOLUTION, defines: new Map([['NEAR', `${NEAR}`]]),
+      uniforms: new Map([['uNear', five(THREE.Matrix4)], ['uSize', five(THREE.Vector3)], ['uMoved', five(THREE.Vector3)], ['uInv', u(new THREE.Matrix4())], ['uPrev', u(new THREE.Matrix4())], ['uCar', u(new THREE.Matrix4())], ['uBox', u(new THREE.Vector4(0, 0, 1, 1))], ['uLamps', u(new THREE.Vector4())], ['uLampW', u(0)], ['uFocus', u(new THREE.Vector2(0.5, 0.5))], ['uShutter', u(0)], ['uStreak', u(0)], ['uBoost', u(0)], ['uMost', u(0.1)], ['uTaps', u(TAPS.full)]]),
+    });
+    this.view = camera; this.eye = new THREE.Vector3(1e6, 0, 0);
+  }
+  update(_, __, dt) {
+    const u = (k) => this.uniforms.get(k), c = rig.car, v = this.view, s = rig.speed, speed = Math.hypot(c.vx, c.vz), part = get().settings.blur === 'light' ? 0.55 : 1;
+    const jump = at.setFromMatrixPosition(v.matrixWorld).distanceTo(this.eye) > 14; this.eye.copy(at);
+    u('uPrev').value.copy(now); now.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse);
+    u('uInv').value.copy(v.matrixWorld).multiply(v.projectionMatrixInverse);
+    carAt.compose(at.set(c.x, c.y, c.z), spin.setFromEuler(turn.set(c.pitch, c.yaw, c.roll, 'YXZ')), ONE); u('uCar').value.copy(carAt).invert();
+    const box = u('uBox').value.set(1, 1, 0, 0);
+    for (let i = 0; i < 8; i++) {
+      at.set(i & 1 ? 1.35 : -1.35, i & 2 ? 1.65 : 0, i & 4 ? 2.5 : -2.5).applyMatrix4(carAt); const ahead = -at.clone().applyMatrix4(v.matrixWorldInverse).z; at.applyMatrix4(now);
+      if (ahead < 0.2) { box.set(0, 0, 1, 1); break; } // the camera is on the car
+      box.set(Math.min(box.x, at.x / 2 + 0.5), Math.min(box.y, at.y / 2 + 0.5), Math.max(box.z, at.x / 2 + 0.5), Math.max(box.w, at.y / 2 + 0.5));
+    }
+    const lamps = u('uLamps').value, [l, r] = [-0.52, 0.52].map((side) => at.set(side, 0.8, -2.25).applyMatrix4(carAt).clone()), off = l.distanceTo(this.eye), behind = (this.eye.x - c.x) * Math.sin(c.yaw) + (this.eye.z - c.z) * Math.cos(c.yaw) < -2.5;
+    u('uLampW').value = behind ? 0.085 / off : 0; if (behind) { l.applyMatrix4(now); r.applyMatrix4(now); lamps.set(l.x / 2 + 0.5, l.y / 2 + 0.5, r.x / 2 + 0.5, r.y / 2 + 0.5); } // seen from behind only
+    const close = (rig.traffic ?? []).map((o) => [o, (o.x - c.x) ** 2 + (o.z - c.z) ** 2]).sort((p, q) => p[1] - q[1]);
+    for (let i = 0; i < NEAR; i++) {
+      const o = close[i]?.[0], size = u('uSize').value[i]; if (!o) { size.set(0, 0, 0); continue; }
+      size.set(o.W / 2 + 0.15, 4, o.L / 2 + 0.15); u('uNear').value[i].copy(carAt.compose(at.set(o.x, o.y, o.z), spin.setFromEuler(turn.set(0, o.yaw, 0, 'YXZ')), ONE)).invert();
+      const hit = o.knock > 0; u('uMoved').value[i].set(hit ? o.vx : Math.sin(o.yaw) * o.v, 0, hit ? o.vz : Math.cos(o.yaw) * o.v).multiplyScalar(dt);
+    }
+    // where the car is heading, on screen; looking back, where it has come from
+    const f = u('uFocus').value; let x = 0.5, y = 0.52;
+    if (speed > 6) { const side = Math.sign(at.set(c.vx, 0, c.vz).transformDirection(v.matrixWorldInverse).z) * -300 / speed; at.set(c.x + c.vx * side, c.y + 1, c.z + c.vz * side).applyMatrix4(now); x = THREE.MathUtils.clamp(at.x / 2 + 0.5, 0.25, 0.75); y = THREE.MathUtils.clamp(at.y / 2 + 0.5, 0.4, 0.62); }
+    f.set(THREE.MathUtils.damp(f.x, x, 7, dt), THREE.MathUtils.damp(f.y, y, 7, dt));
+    u('uShutter').value = jump || dt <= 0 ? 0 : (s.shutter * part) / Math.max(dt, 0.006);
+    u('uStreak').value = streak(s) * part; u('uBoost').value = s.boost; u('uMost').value = (0.1 + 0.05 * s.boost) * part; u('uTaps').value = TAPS[get().settings.blur] ?? TAPS.full;
+  }
+}
+export const MotionBlur = forwardRef(function MotionBlur(_, ref) {
+  const camera = useThree((s) => s.camera), effect = useMemo(() => new MotionBlurEffect(camera), [camera]);
+  return <primitive ref={ref} object={effect} dispose={null} />;
+});
 
 // ---------- volumetric fog ----------
 // Marches each pixel's view ray through low-lying haze and asks the sun's shadow map what is lit.

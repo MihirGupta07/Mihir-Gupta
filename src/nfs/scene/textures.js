@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { rng } from '../city';
 import { ROADS, EXITS, PLATES, SHEET, DECALS } from './roads';
-import { STYLES, TILES, TILE, ROWS, SHEET_H, FRONT, SHOPS, DISPLAYS, DOORS, STRIPS, PLATES as SQUARES, WAYS, ICONS, NEON } from './kit';
+import { STYLES, TILES, TILE, ROWS, SHEET_H, FRONT, TUBES, DISPLAYS, DOORS, STRIPS, PLATES as SQUARES, WAYS, ICONS, NEON } from './kit';
+import { paintAds, FACE } from './ads';
 
 export const FONT = '"Hanken Grotesk", "Arial Narrow", Arial, sans-serif';
 export function canvas(w, h, draw) {
@@ -68,7 +69,7 @@ function roadTexture(kind, stones) {
   const R = rng(kind.length * 77), height = flat(512, 512, 130), ro = flat(512, 512, 228), hg = height.getContext('2d'), rg = ro.getContext('2d');
   hg.drawImage(stones[0], 0, 0);
   const map = tex(canvas(512, 512, (g, w, h) => {
-    g.fillStyle = { highway: '#5d5a54', ramp: '#5a5751', boulevard: '#4d4a47', avenue: '#4f4c48', street: '#4a4845', residential: '#504d48', industrial: '#5b554c', alley: '#55514a' }[kind];
+    g.fillStyle = { highway: '#857f72', ramp: '#7d776a', boulevard: '#67625a', avenue: '#69645b', street: '#656058', residential: '#6e685d', industrial: '#746b5d', alley: '#6a6356' }[kind];
     g.fillRect(0, 0, w, h);
     const lanes = { highway: 6, boulevard: 4, avenue: 4, street: 2, residential: 2, industrial: 2, ramp: 2, alley: 1 }[kind], lw = w / lanes;
     for (let i = 0; i < lanes; i++) for (const o of [0.28, 0.72]) { // tyre wear
@@ -138,7 +139,7 @@ function wallTile(name) {
 // ---------- fronts: everything that is glass or glows ----------
 // Sixteen window walls (4 bays by 4 floors each) above, then shop displays, doors, signs. Laid out by kit.js.
 const GLASS = { blue: [[104, 126, 142], [40, 32, 24]], bronze: [[86, 68, 48], [30, 24, 16]], grey: [[70, 76, 80], [34, 30, 26]], sash: [[58, 64, 68], [36, 32, 26]], grid: [[84, 92, 88], [40, 36, 26]], void: [[26, 24, 22], [8, 6, 4]], panel: [[74, 82, 84], [34, 30, 24]] };
-export function fronts() {
+export function fronts(photos = null) {
   const { w: W, h: H } = FRONT, R = rng(77), half = (v) => { const c = flat(W / 2, H / 2, v), g = c.getContext('2d'); g.scale(0.5, 0.5); return [c, g]; };
   const [bump, b] = half(150), [rough, r] = half(222), [lit, l] = half(0);
   const map = canvas(W, H, (g) => {
@@ -195,16 +196,16 @@ export function fronts() {
       else if (n === 'dock') { box(0, 0, 256, 256, '#25221e', 90); box(18, 14, 220, 242, '#c9c2ae', 150, 170); for (let y = 14; y < 250; y += 40) box(18, y, 220, 4, 'rgba(60,50,36,.5)', 90); for (const x of [70, 150]) box(x, 100, 38, 18, '#4a5356', 60, 40, 0.2); box(18, 236, 220, 14, '#2b2a28', 200); }
       else { box(0, 0, 256, 256, '#7f7768', 190); box(10, 8, 236, 248, '#9a8f78', 140, 140); for (let y = 8; y < 250; y += 11) { box(10, y, 236, 4, 'rgba(40,32,22,.42)', 60); } box(100, 232, 56, 10, '#3a352c', 200); }
     }));
-    const text = (s, x, y, max, size, col, glow, weight = 900) => { let px = size; do g.font = `${weight} ${px}px ${FONT}`; while (g.measureText(s).width > max && (px -= 2) > 8); for (const [c, a] of [[g, 1], [l, glow]]) { c.font = g.font; c.globalAlpha = a; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); c.globalAlpha = 1; } };
-    SHOPS.forEach(([name, bg, fg], i) => { const X = (i % 4) * 512, Y = 2560 + Math.floor(i / 4) * 64; clip(X, Y, 512, 64, () => { put(X, Y, 512, 64, bg, 120, 150, 0.12); g.strokeStyle = fg; g.globalAlpha = 0.55; g.lineWidth = 3; g.strokeRect(X + 6, Y + 6, 500, 52); g.globalAlpha = 1; text(name, X + 256, Y + 34, 440, 42, fg, 0.75); }); });
+    const text = (s, x, y, max, size, col, glow, weight = 400, face = FACE.gothic) => { let px = size; do g.font = `${weight} ${px}px ${face}`; while (g.measureText(s).width > max && (px -= 2) > 8); for (const [c, a] of [[g, 1], [l, glow]]) { c.font = g.font; c.globalAlpha = a; c.fillStyle = col; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); c.globalAlpha = 1; } };
+    paintAds([g, b, r, l], photos, R);
     STRIPS.forEach((n, i) => clip(1792 + i * 64, 2304, 64, 256, () => { const X = 1792 + i * 64, bg = ['#7a1f1a', '#1f4a80', '#1d2b33'][i], fg = ['#ffe9b8', '#ffffff', '#ff9d6a'][i]; put(X, 2304, 64, 256, bg, 120, 140, 0.2); [...n].forEach((c, k) => text(c, X + 32, 2304 + (256 * (k + 0.55)) / n.length, 50, Math.min(48, 236 / n.length), fg, 0.95)); }));
-    put(1984, 2304, 64, 256, '#ffe2b0', 120, 200, 1);
+    put(1984, 2304, 64, 124, '#ffe2b0', 120, 200, 1); TUBES.forEach((c, i) => put(1984, 2430 + i * 42, 64, 42, c, 120, 200, 1));
     SQUARES.forEach((n, i) => clip(i * 128, 2944, 128, 128, () => { const X = i * 128, num = i < 6, bg = num ? '#d9a21f' : ['#8c2a1e', '#1f3a4c', '#a4401f', '#2f6b46', '#4a3323', '#1d1b19', '#e6e2d4', '#355f78', '#6a3a22', '#2f5a3c'][i - 6], fg = num ? '#1c1a16' : n === '+' ? '#2f6b46' : '#f8efda'; put(X, 2944, 128, 128, bg, 120, 150, num ? 0 : 0.25); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(X + 7, 2951, 114, 114); text(n, X + 64, 3010, 100, 96, fg, num ? 0 : 0.8); }));
     // street furniture: machines, posters, neon, warnings, direction signs
     const ad = (i, draw) => clip(i * 256, 3072, 256, 256, () => draw(i * 256, 3072)), disc = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
     ad(0, (X, Y) => { put(X, Y, 256, 256, '#a8241a', 120, 90, 0.42); g.fillStyle = '#e9dfc8'; g.beginPath(); g.moveTo(X, Y + 150); g.bezierCurveTo(X + 90, Y + 90, X + 150, Y + 200, X + 256, Y + 110); g.lineTo(X + 256, Y + 150); g.bezierCurveTo(X + 150, Y + 230, X + 90, Y + 130, X, Y + 184); g.fill(); text('KOLA', X + 112, Y + 74, 190, 76, '#fff3dc', 0.9); put(X + 204, Y + 60, 38, 120, '#2b2b2c'); for (let k = 0; k < 5; k++) put(X + 210, Y + 66 + k * 20, 26, 12, '#d9d2bf', undefined, undefined, 0.5); put(X + 60, Y + 212, 130, 34, '#1b1a19'); });
     ad(1, (X, Y) => { put(X, Y, 256, 256, '#22384d', 120, 120, 0.1); put(X + 14, Y + 14, 176, 210, '#d9c79c', 90, 40, 0.55); for (let j = 0; j < 5; j++) { put(X + 14, Y + 50 + j * 42, 176, 5, '#6a5a44'); for (let k = 0; k < 7; k++) put(X + 19 + k * 24, Y + 22 + j * 42, 18, 27, ['#b5412b', '#d9a53a', '#587a3f', '#3d6b86', '#7a4a6b'][Math.floor(R() * 5)], undefined, undefined, 0.3); } put(X + 202, Y + 60, 40, 110, '#1d1d1f'); for (let k = 0; k < 4; k++) put(X + 208, Y + 66 + k * 22, 28, 14, '#cfc7b2', undefined, undefined, 0.4); });
-    const bill = (i, top, bottom, a, b, big, small, shape) => ad(i, (X, Y) => { const v = g.createLinearGradient(X, Y, X, Y + 256); v.addColorStop(0, top); v.addColorStop(1, bottom); put(X, Y, 256, 256, v, 120, 150, 0.32); shape?.(X, Y); text(big, X + 128, Y + 196, 230, 60, a, 0.6); text(small, X + 128, Y + 234, 220, 20, b, 0.4, 700); });
+    const bill = (i, top, bottom, a, b, big, small, shape) => ad(i, (X, Y) => { const v = g.createLinearGradient(X, Y, X, Y + 256); v.addColorStop(0, top); v.addColorStop(1, bottom); put(X, Y, 256, 256, v, 120, 150, 0.32); shape?.(X, Y); text(big, X + 128, Y + 196, 230, 66, a, 0.6, 400, FACE.cond); text(small, X + 128, Y + 234, 220, 20, b, 0.4, 700); });
     bill(2, '#d9a24a', '#4a2a18', '#fff0cf', '#f1d7a0', 'ON TIME', 'KESTREL WATCHES', (X, Y) => { disc(g, X + 128, Y + 90, 66, '#2b2118'); disc(g, X + 128, Y + 90, 56, '#efe3c6'); g.strokeStyle = '#2b2118'; g.lineWidth = 7; g.beginPath(); g.moveTo(X + 128, Y + 48); g.lineTo(X + 128, Y + 90); g.lineTo(X + 158, Y + 104); g.stroke(); });
     bill(3, '#1f3a4c', '#0e1a22', '#f6d27a', '#d8e2e4', '98.7 FM', 'ROCKPORT RADIO', (X, Y) => { for (let r = 5; r > 0; r--) { g.strokeStyle = `rgba(246,210,122,${0.2 + r * 0.12})`; g.lineWidth = 8; g.beginPath(); g.arc(X + 128, Y + 110, r * 16, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); } disc(g, X + 128, Y + 110, 12, '#f6d27a'); });
     bill(4, '#c23a22', '#3a0f0a', '#ffe9b8', '#ffe9b8', 'FIGHT NIGHT', 'GEOHIDE ARENA', (X, Y) => { disc(g, X + 88, Y + 84, 40, '#f0e0c0'); disc(g, X + 172, Y + 84, 40, '#1d1b19'); g.fillStyle = '#ffd35c'; for (let k = 0; k < 8; k++) { g.save(); g.translate(X + 130, Y + 84); g.rotate(k * 0.785); g.fillRect(-4, -52, 8, 104); g.restore(); } });
@@ -238,35 +239,39 @@ export function fronts() {
 }
 
 // ---------- signs ----------
-export function signTexture(title, sub, { bg = '#14161a', fg = '#f3ead6', accent = '#f0a21c', w = 1024, h = 256 } = {}) {
+const HOUSE = [ // board, letters, second colour, face: a landmark keeps the one its name falls on
+  ['#f4efe2', '#b3161a', '#16305c', 'gothic'], ['#16305c', '#ffffff', '#ffc21e', 'gothic'], ['#7c1414', '#ffe9b8', '#ffc21e', 'slab'], ['#14171d', '#ffd23c', '#ff5a2c', 'cond'], ['#0f4a33', '#fff6dc', '#ffb01f', 'slab'],
+];
+export function signTexture(title, sub, { bg, fg, accent, w = 1024, h = 256 } = {}) {
+  const look = HOUSE[[...title].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % HOUSE.length], face = bg ? 'gothic' : look[3];
+  bg ??= look[0]; fg ??= look[1]; accent = fg === look[1] ? look[2] : accent ?? fg;
   return tex(canvas(w, h, (g) => {
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    g.fillStyle = accent; g.fillRect(0, h - 14, w, 14);
-    g.fillStyle = fg; g.textBaseline = 'middle'; g.textAlign = 'center';
-    let size = h * 0.58;
-    do g.font = `italic 900 ${size}px ${FONT}`; while (g.measureText(title).width > w * 0.9 && (size -= 4) > 20);
-    g.fillText(title, w / 2, sub ? h * 0.41 : h * 0.48);
-    if (sub) { g.font = `700 ${h * 0.14}px ${FONT}`; g.fillStyle = accent; g.fillText(sub, w / 2, h * 0.81); }
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.textBaseline = 'middle'; g.textAlign = 'center';
+    const fit = (t, size, max) => { do g.font = `400 ${size}px ${FACE[face]}`; while (g.measureText(t).width > max * 1.15 && (size -= 4) > 20); return size; }, q = h * 0.28;
+    if (sub) { g.fillStyle = accent; g.fillRect(0, h - q, w, q); }
+    const size = fit(title, h * (sub ? 0.56 : 0.66), w * 0.9), y = sub ? (h - q) * 0.53 : h * 0.52;
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillText(title, w / 2 + size * 0.04, y + size * 0.05, w * 0.9); g.fillStyle = fg; g.fillText(title, w / 2, y, w * 0.9);
+    if (sub) { const light = ['#16305c', '#ff5a2c'].includes(accent); g.font = `400 ${h * 0.17}px ${FACE.gothic}`; g.fillStyle = light ? '#ffffff' : '#17130e'; g.fillText(sub, w / 2, h - q * 0.47, w * 0.9); }
+    g.strokeStyle = '#3c3833'; g.lineWidth = 10; g.strokeRect(0, 0, w, h);
   }), { repeat: false });
 }
-// Billboard: a project screenshot cropped to fit, with a caption strip
-export function posterTexture(title, sub, src, accent = '#f0a21c') {
+// Billboard: a picture filling the whole board, the title on a slanted slab of colour. src: an address, or [picture, x, y, w, h]
+export function posterTexture(title, sub, src, accent = '#ffb01f') {
   const W = 1024, H = 512;
   const c = canvas(W, H, () => {}), g = c.getContext('2d'), t = tex(c, { repeat: false });
-  const paint = (img) => {
+  const paint = (img, x = 0, y = 0, w = img?.width, h = img?.height) => {
     g.fillStyle = '#17191d'; g.fillRect(0, 0, W, H);
-    if (img) {
-      const k = Math.max(W / img.width, (H - 120) / img.height), iw = img.width * k, ih = img.height * k;
-      g.save(); g.beginPath(); g.rect(0, 0, W, H - 120); g.clip(); g.drawImage(img, (W - iw) / 2, 0, iw, ih); g.restore();
-    }
-    g.fillStyle = accent; g.fillRect(0, H - 120, W, 8);
-    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#f6eedd';
-    g.font = `italic 900 ${img ? 68 : 120}px ${FONT}`; g.fillText(title, 32, img ? H - 62 : H * 0.36);
-    g.textAlign = img ? 'right' : 'left'; g.font = `700 ${img ? 30 : 46}px ${FONT}`; g.fillStyle = accent; g.fillText(sub, img ? W - 32 : 34, img ? H - 58 : H * 0.6);
+    if (img) { const k = Math.max(W / w, H / h); g.drawImage(img, x + (w - W / k) / 2, y, W / k, H / k, 0, 0, W, H); }
+    const v = g.createLinearGradient(0, H * 0.35, 0, H); v.addColorStop(0, 'rgba(8,8,10,0)'); v.addColorStop(0.75, 'rgba(8,8,10,.85)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+    g.textAlign = 'left'; g.textBaseline = 'middle'; let size = 168; do g.font = `400 ${size}px ${FACE.cond}`; while (g.measureText(title).width > 820 && (size -= 4) > 60);
+    const wide = Math.min(g.measureText(title).width, 820) + 110, top = H - 92 - size * 1.06;
+    g.fillStyle = accent; g.beginPath(); g.moveTo(0, top); g.lineTo(wide + 40, top); g.lineTo(wide, H - 84); g.lineTo(0, H - 84); g.fill();
+    g.save(); g.transform(1, 0, -0.14, 1, 0, 0); g.fillStyle = '#14120f'; const y0 = (top + H - 84) / 2 + size * 0.03; g.fillText(title, 40 + y0 * 0.14, y0, 820); g.restore();
+    g.font = `400 42px ${FACE.gothic}`; g.fillStyle = '#ffffff'; g.fillText(sub, 40, H - 42, W - 80);
     t.needsUpdate = true;
   };
-  paint();
-  if (src) { const img = new Image(); img.onload = () => paint(img); img.src = src; }
+  paint(...(Array.isArray(src) && src[0] ? src : []));
+  if (typeof src === 'string') { const img = new Image(); img.onload = () => paint(img); img.src = src; }
   return t;
 }
 
@@ -319,16 +324,31 @@ export function cabinTexture() {
     }
   }), { repeat: false });
 }
-export function leafTexture() {
-  const R = rng(21);
-  return tex(canvas(256, 256, (g) => {
-    g.clearRect(0, 0, 256, 256);
-    const tufts = Array.from({ length: 15 }, () => { const a = R() * 6.28, r = Math.sqrt(R()) * 88; return [128 + Math.cos(a) * r, 128 + Math.sin(a) * r]; }); // twigs of small leaves with sky between them
-    for (let i = 0; i < 1500; i++) {
-      const [X, Y] = tufts[i % 15], a = R() * 6.28, r = R() * 36, v = 96 + R() * 110 + (128 - Y) * 0.25;
-      g.fillStyle = `rgb(${v},${v * 0.97},${v * 0.86})`; g.beginPath(); g.ellipse(X + Math.cos(a) * r, Y + Math.sin(a) * r, 3 + R() * 4, 1.6 + R() * 2, R() * 3.1, 0, 7); g.fill();
-    }
-  }), { repeat: false });
+// Everything that grows, 512 px a cell, pale so that each tree can be given its own colour
+export const LEAVES = ['broad', 'fine', 'bough', 'frond', 'grass'];
+let leaves;
+export function leafSheet() {
+  if (leaves) return leaves;
+  const R = rng(21), S = 512, shade = (v) => { const w = R(); return `rgb(${v * (0.94 + w * 0.22)},${v * (0.9 + R() * 0.12)},${v * (0.62 + (1 - w) * 0.3)})`; };
+  const map = canvas(S * 3, S * 2, (g) => {
+    const cell = (name, draw) => { const i = LEAVES.indexOf(name); g.save(); g.translate((i % 3) * S, Math.floor(i / 3) * S); g.beginPath(); g.rect(4, 4, S - 8, S - 8); g.clip(); draw(); g.restore(); };
+    const leaf = (x, y, l, w, a) => { g.beginPath(); g.ellipse(x, y, l, w, a, 0, 7); g.fill(); };
+    const sprays = (n, m, l, w, spread) => { // twigs of leaves with sky between them
+      const at = Array.from({ length: n }, () => { const a = R() * 6.28, r = Math.sqrt(R()) * S * 0.36; return [S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r]; });
+      g.strokeStyle = 'rgb(84,66,48)'; g.lineWidth = 3; for (const [x, y] of at) { g.beginPath(); g.moveTo(S / 2, S / 2); g.lineTo(x, y); g.stroke(); }
+      for (let i = 0; i < m; i++) { const [X, Y] = at[i % n], a = R() * 6.28, r = Math.sqrt(R()) * spread; g.fillStyle = shade(88 + (i / m) * 90 + R() * 62 + (S / 2 - Y) * 0.12); leaf(X + Math.cos(a) * r, Y + Math.sin(a) * r, l * (0.6 + R() * 0.7), w * (0.6 + R() * 0.7), R() * 3.1); }
+    };
+    cell('broad', () => sprays(17, 2100, 12, 7, 74)); cell('fine', () => sprays(26, 2300, 7, 4, 52));
+    cell('bough', () => { // a branch of needles, stem at the bottom
+      for (let k = 0; k < 2; k++) for (let y = 8; y < S - 10; y += 7) for (const q of [-1, 1]) { const t = y / S, l = (S * 0.47) * Math.sin(Math.min(1, (1 - t) * 1.25) * 1.45) * (0.7 + R() * 0.35), Y = S - y, X = S / 2; g.strokeStyle = shade(60 + R() * 70 + k * 45); g.lineWidth = 2.4 + R() * 2; for (let j = 0; j < 9; j++) { const u = (j + R()) / 9; const x = X + q * l * u, yy = Y - l * u * 0.42; g.beginPath(); g.moveTo(x, yy); g.lineTo(x + q * (12 + R() * 16), yy - 12 - R() * 14 + (R() < 0.5 ? 26 : 0)); g.stroke(); } g.beginPath(); g.moveTo(X, Y); g.lineTo(X + q * l, Y - l * 0.42); g.stroke(); }
+      g.strokeStyle = 'rgb(80,62,44)'; g.lineWidth = 7; g.beginPath(); g.moveTo(S / 2, S); g.lineTo(S / 2, 40); g.stroke();
+    });
+    cell('frond', () => { for (let y = 4; y < S - 6; y += 6) for (const q of [-1, 1]) { const t = y / S, l = S * 0.48 * Math.sin(0.35 + t * 2.5) ** 0.7, Y = S - y; g.fillStyle = shade(95 + R() * 95); g.beginPath(); g.moveTo(S / 2, Y + 4); g.quadraticCurveTo(S / 2 + q * l * 0.6, Y - 18, S / 2 + q * l, Y - 34 + R() * 20); g.quadraticCurveTo(S / 2 + q * l * 0.5, Y - 6, S / 2, Y - 5); g.fill(); } g.strokeStyle = 'rgb(150,138,92)'; g.lineWidth = 6; g.beginPath(); g.moveTo(S / 2, S); g.lineTo(S / 2, 14); g.stroke(); });
+    cell('grass', () => { for (let i = 0; i < 230; i++) { const x = 40 + R() * (S - 80), h = (0.35 + R() * 0.6) * S * (1 - Math.abs(x / S - 0.5) * 0.9), to = x + (R() - 0.5) * 190, w = 4 + R() * 6, v = g.createLinearGradient(0, S, 0, S - h), k = 105 + R() * 85; v.addColorStop(0, shade(k * 0.55)); v.addColorStop(1, shade(k * 1.15)); g.fillStyle = v; g.beginPath(); g.moveTo(x - w, S); g.quadraticCurveTo(x, S - h * 0.6, to, S - h); g.quadraticCurveTo(x + w, S - h * 0.5, x + w, S); g.fill(); } });
+  });
+  // the colour of see-through pixels still counts once the picture is shrunk, so give them the colour of leaves, not black
+  const c = map.getContext('2d'), d = c.getImageData(0, 0, map.width, map.height), q = d.data; for (let i = 0; i < q.length; i += 4) if (q[i + 3] < 8) { q[i] = 128; q[i + 1] = 120; q[i + 2] = 92; q[i + 3] = 1; }
+  c.putImageData(d, 0, 0); leaves = tex(map, { repeat: false }); return leaves;
 }
 // ---------- trim sheet ----------
 // One texture whose rows are the city's repeating details. Anything built from them shares a material, so it shares a draw call.

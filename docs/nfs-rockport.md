@@ -144,7 +144,7 @@ This closes weaknesses 3, 4, 5, 7 and most of 9 in section 2.
 - **To add a kind:** a size in `LOT`, a weight in `LOTS`, a function in `USES`. Forecourt buildings (plaza, gas, diner) choose their plots before the streets fill up.
 - **Randomness is `k.r(n)`**, the n-th number of that building, so both levels of detail make the same choices.
 - **Two materials draw every building.** Walls use the trim sheet, windows, doors and signs use the `fronts()` atlas. Tiles repeat inside an atlas through `fold` in `shading.js`.
-- **Two levels of detail per 110 m cell:** 859k triangles in detail (within 90 m, 40 m on low), 106k for the distance. The far version draws the same window tile the near one has behind its piers.
+- **Two levels of detail per 110 m cell:** 1.15M triangles in detail (within 90 m, 40 m on low), 154k for the distance. The far version draws the same window tile the near one has behind its piers.
 - **`hides`** is the height up to which nothing behind a building can be seen. Occlusion relies on it, so a roof that starts lower, or a building with gaps, needs an entry in `EAVES` or `SEE_THROUGH`.
 - **`test-nfs-scene.mjs` now fails on** broken normals, uvs outside the sheet, too many triangles, a kind that is never built, and a building that can be seen through below `hides`.
 - **Cost against the original committed version** (high, 1280 x 960, few and noisy samples): downtown 36 to 36 ms, Camden 31 to 33, Rosewood 29 to 34, bay bridge 26 to 36 (this includes the roads of section 8). Longest freeze while loading: 3.0 to about 4 s.
@@ -187,7 +187,7 @@ This closes weaknesses 3, 4, 5, 7 and most of 9 in section 2.
 ## 12. A living city
 
 - **Who does what.** `src/nfs/traffic.js` drives the traffic and `src/nfs/life.js` runs the train, people, helicopter and soundscape; both are plain data and run in Node. `scene/vehicles.js` holds the vehicle models, `scene/Traffic.jsx` and `scene/Life.jsx` draw it all, `scene/batch.js` puts many different small models into one draw.
-- **Fleet:** 13 kinds in `FLEET`, from hatchback to bus and tipper. Each district has its own mix (`MIX` in `traffic.js`). To add one: size, mass, pull, lamp positions and a `draw()` in `FLEET`, then a place in `MIX`.
+- **Fleet:** 14 kinds in `FLEET`, from hatchback to bus and tipper. Each district has its own mix (`MIX` in `traffic.js`). To add one: size, mass, pull, lamp positions and a `draw()` in `FLEET`, then a place in `MIX`.
 - **Traffic** keeps its lane and its distance, slows for bends, signals before turning, obeys lights and gives way by size of road, waits for the train, overtakes on two-lane roads, goes round whatever is stuck, and turns back if the road is shut. Nobody waits for ever: whoever has waited longest goes first.
 - **Distance decides the effort.** Within 45 m vehicles think 12 times a second, to 180 m 6 times, beyond that about twice and in bigger steps. At 340 m they are moved to a street nearer you, out of sight. After fast travel the streets fill at once.
 - **Parked:** 1,050 vehicles, placed last in `dressing.js`: kerbs, drives, loading docks, yards, behind offices, and in both kinds of car park. They are solid. `kerbside()` in `city.js` says which streets have them, and traffic leaves them `PARK` metres.
@@ -196,7 +196,7 @@ This closes weaknesses 3, 4, 5, 7 and most of 9 in section 2.
 - **Settings:** "People, train and helicopter" turns that activity off, "City sounds" is its own volume. Cranes, fans and billboards always move.
 - **Cost** (high, 1280 x 720, switched on and off in turn): people, train, smoke and helicopter 0 to 2 ms, about 1 on average. At the bay bridge, traffic and life together made no measurable difference. Traffic logic takes about 0.05 ms a step. Low is 12 ms.
 - **Close to the limit:** the bay bridge now measures 29 to 31 ms on this laptop, and the game drops to low above about 31.
-- **Not done:** people do not cross roads or sit, traffic does not park or pull out, and turning vehicles still brush each other now and then (0.1 to 0.6% of the time in the test).
+- **Not done:** traffic does not park or pull out, and turning vehicles still brush each other now and then (0.1 to 0.6% of the time in the test).
 - **Check:** `node scripts/test-nfs-life.mjs`
 
 ## 13. Final review and polish
@@ -222,3 +222,56 @@ About 40 places were photographed from the driving camera and from the air, befo
 - **Cost** (high, 1280 x 720, same laptop, which slows by about 10% when hot): junction 21 to 24 ms, shops 23 to 24, tunnel 22 to 24, industry 21 to 27, Skyway 25 to 27, bay bridge 25 to 28 (423 draw calls, was 540). Low 12 to 15 ms. The budget for distant building triangles went up from 140,000 to 150,000.
 - **Still weak:** traffic and parked cars are simple next to the player's car; the same five wall paintings and eight adverts come round again; the beach and the far hills are sparse; on a slower computer the game will drop to low by itself.
 - **Check:** `node scripts/test-nfs-scene.mjs` now also proves that no structure hangs below 5.2 m over a road and that what stands at bumper height is solid.
+
+## 14. Sense of speed
+
+The car's physics (`physics.js`) are untouched. What changed is how speed looks, sounds and pays.
+
+- **Camera** (`camPose` in `scene/Game.jsx`). The camera drops and closes in with speed. It falls back under power, runs up under braking, leans into bends and shakes smoothly with speed.
+- **Motion blur and lens.** Reworked: see section 16.
+- **Near misses** (`rush.js`). Passing within 1.2 m of a vehicle, above 79 km/h and closing at over 43 km/h, without touching anything for the next 0.35 s, gives 10% nitrous; 5% more if it was oncoming, 3% more for each one chained within 4 s, 30% at most. The limits are in `MISS`.
+- **Sound** (`engine.js`, `audio.js`). The engine is a V8 built from its firing order, with separate load and coast tones, intake noise, gear whine, a cut on gear changes and pops when you lift off. Wind and road roar rise with speed. Vehicles, lamps, trees and bridges whoosh past on the side they pass.
+- **Reduced motion** turns off the blur, the widening lens, the lean and the shake.
+
+Check: `node scripts/test-nfs-rush.mjs`.
+
+## 15. The HUD
+
+Laid out from measurements of 2005 PC footage at 16:9: free roam in the M3 GTR, and a race at 4K. Nothing is copied from the game; the shapes, icons and lettering are drawn here.
+
+- **Code.** `readout.js` turns the car into what the instruments show (no drawing, tested in Node). `ui/Hud.jsx` draws it. Each frame writes straight to the DOM and only where something changed; React renders only when a message or setting changes. All sizes are in `--u`, a hundredth of the screen height.
+- **Dial.** 31% of the screen height, 0 to 10 over 224°, red from 8.6. Gear and speed are seven-segment figures on tan, with the unlit segments showing. The arrow beside the gear turns red in the red zone. Nitrous is the green arc, emptying towards its bottle.
+- **Radar.** Same size. Grey roads edged in black, a near-white route, the tower in cyan, places in yellow, the waypoint in lime. The original's ring counts heat; ours has a segment for each place and counts those found, until there are police.
+- **Messages.** District names in lime at 31% height for 3.2 s, discoveries in the same place. The radio plate slides in for 6 s. Near misses use the striped bar at the bottom, which drains over the time left to chain another. The waypoint's distance sits above the dial.
+- **Left out.** The original's tan arc is the Speedbreaker meter. There is no Speedbreaker here, so the arc is only trim and its stopwatch icon is missing. The rear-view mirror is missing too: it would draw the city twice.
+- **Lettering.** The original is Eurostile Bold Extended, which is commercial. `rockport-hud.woff2` is Michroma (Open Font License), narrowed and renamed.
+
+Check: `node scripts/test-nfs-hud.mjs`.
+
+## 16. The speed effect
+
+Modelled on 2005 footage of the M3 GTR from 54 mph to 192 mph. Only the lens and the picture change; the camera's position and following are as they were.
+
+- **Curves** (`speed.js`, tested in Node). Nothing below about 60 km/h. Streaks reach 0.7% of a pixel's distance from the vanishing point at 80 km/h, 3% at 120, 9% at 180 and 17% at 241. The lens goes from 57° to 70°. Nitrous adds 15% and 15° with a short extra push, and settles in about 0.8 s. Braking halves the streaks.
+- **Blur** (`MotionBlur` in `scene/post.jsx`), one pass with two parts. Streaks draw everything, near or far, out from the point the car is heading for, so the middle of the road stays clear. True movement, from depth and the two camera positions, adds the sideways smear of a slide. The car is left sharp, and the five nearest vehicles are streaked less.
+- **Nitrous** also draws a red beam from each tail lamp towards the camera. The beams are worked out from the lamps' place on screen and read no textures. The exhaust flames are shorter than before, as the beams are what the original shows.
+- **Cost.** At 1280×720, off, light and full measured the same (23 to 25 ms a frame with the wait for the GPU). Samples a pixel grow with the length of the streak: 14 at most on full, 7 on light.
+- **Settings.** Motion blur: full, light or off, on high quality. Low quality has no effects chain, so there is only the lens. Reduced motion turns off both.
+
+Check: `node scripts/test-nfs-speed.mjs`.
+
+## 17. World fidelity pass
+
+Cars, people, plants, tarmac, shops and signs, compared with footage of the original.
+
+- **Vehicles** (`scene/vehicles.js`). Lofted bodies with cut wheel arches, wrapped lamps, door gaps and mirrors; 14 kinds. Near ones have turning, steering wheels and a suspension that pitches, rolls and bobs (`ride()` in `Traffic.jsx`).
+- **People** (`life.js`, `scene/People.jsx`). One jointed body in two levels of detail, animated on the graphics card: walking, standing, talking, on the phone, sitting. They gather at shops, tables, bus stops and parked cars, and cross at 48 signalled crossings when the lights change. Traffic waits for them (`afoot`).
+- **Plants** (`scene/Trees.jsx`). Nine species share one painted leaf sheet; 4,220 trees in clusters, with walls of them along suburban roads and the Interstate. Far trees are photographs of the near ones taken at start-up. Grass tufts follow the camera; fallen leaves collect under broadleaf trees (the blue channel of `paveLots()`).
+- **Tarmac** (`worn` in `scene/shading.js`). Lighter and finer. Stretches of it are bleached, crazed or newly laid, decided by position, so nothing repeats.
+- **New buildings:** `brownstone` (54), `garage` (24, with bays you can see into) and `dealer` (2). The last two take over plots from `block` and `plaza` after the city is laid out, so nothing else moves.
+- **Shop signs** (`SHOPS` in `scene/kit.js`, painted by `scene/ads.js`). 24 made-up businesses, each with its own lettering, small print and one of five kinds of sign: lit box, logo board, two-colour slash, channel letters, gilt board. To add one, add a row; the scene test checks it is complete.
+- **Billboards** (`scene/ads.js`). Eight wide and eight tall posters. Downtown they hang on the fronts and ends of blocks in neon tubes or light bulbs, thickest in the centre (`hoard()` in `buildings.js`); five older towers have a theatre canopy. Elsewhere they are on roofs, blank walls and bus shelters. `public/nfs-ads.webp` holds the photographs, all taken in this game.
+- **Dark letters on a lit board** need `glow: 1`, or the light shines through them.
+- **Lettering uses fonts the visitor already has**, so it differs a little between systems. Bundling fonts would fix that.
+- **Cost** (high, 1280 x 720, integrated AMD graphics): 21 to 26 ms at six places, as before this pass. Trees, grass, cars and people together are about 2 ms.
+- **Not done:** buildings on corners still do not turn their entrance to the corner, and there are still no interiors apart from the garages and the showrooms.

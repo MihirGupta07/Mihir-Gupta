@@ -5,6 +5,7 @@ import { dirs } from '../dressing.js';
 import { structures } from '../structures.js';
 import { WORKS } from './works.js';
 import { Kit, at, mul, empty, styleOf, SHOPS, GLOW } from './kit.js';
+import { FLEET } from './vehicles.js';
 
 const DARK = [0.1, 0.095, 0.09], PALE = [0.74, 0.69, 0.59], CONC = [0.5, 0.46, 0.39], WARM = [[1, 1, 1], [0.86, 0.82, 0.78], [1.12, 1.06, 0.94], [0.94, 1, 1.02]];
 const shopsOf = (...kinds) => SHOPS.map((s, i) => (kinds.includes(s[3]) ? i : -1)).filter((i) => i >= 0);
@@ -28,13 +29,27 @@ function pylon(k, x, z, y0, h, draw) { k.box(x, y0, z, 0.5, h, 0.5, 'steel', DAR
 const gable = (k, w, d, y, rise, o = {}) => k.in(0, y, 0, 0, () => k.roof(w, [[d / 2 + (o.eave ?? 0.4), -(o.eave ?? 0.4) * rise / (d / 2)], [0, rise], [-d / 2 - (o.eave ?? 0.4), -(o.eave ?? 0.4) * rise / (d / 2)]], { ...o, base: 0 }));
 const vault = (k, w, d, y, rise, o = {}, n = k.fine ? 10 : 5) => k.in(0, y, 0, 0, () => k.roof(w, Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI; return [Math.cos(a) * d / 2, Math.sin(a) * rise]; }), { over: 0.3, ...o }));
 
+// A car standing still inside a building: part of it, so it takes the walls' material
+const inside = (k, x, y, z, yaw, name, paint) => { if (!k.fine) return; const o = k.out.wall, n = o.uv.length / 2, [u0, v0] = k.uv('plain', 0, 0); k.in(x, y, z, yaw, () => FLEET[name].draw(k)); for (let i = n; i < o.uv.length / 2; i++) { if (o.uv[i * 2] > -8) for (let q = 0; q < 3; q++) o.c[i * 3 + q] *= paint[q]; o.uv[i * 2] = u0; o.uv[i * 2 + 1] = v0 - 0.002; } };
+
+// Billboards up the face of a downtown block, over the street: one or two tall ones in neon or bulbs
+const NEONS = [0, 1, 2, undefined, undefined]; // tubes, or bulbs
+const hoard = (k, b, d, y, room, top) => { // y: where the windows start, top: the roof
+  const w = b.w, mid = Math.hypot(b.x ?? 999, b.z ?? 999) < 190, pick = (n) => NEONS[Math.floor(k.r(n) * 5)]; if (k.r(31) > (mid ? 0.95 : 0.5) || room < 11 || w < 14) return;
+  const h = Math.min(room - 1.5, 15), two = w > 20 && k.r(32) < 0.65, first = Math.floor(k.r(34) * 8), side = k.r(35) < 0.5 ? -1 : 1;
+  k.in(0, 0, d / 2, 0, () => { for (const q of two ? [-1, 1] : [side]) k.poster(at.tall((first + (q > 0 ? 3 : 0)) % 8), q * w * 0.25, y + 0.9, 0.3, h / 2, h, pick(36 + q)); });
+  const W = Math.min(d * 0.84, 15); for (const s of [1, -1]) if (k.r(40 + s) < 0.6) k.in((s * w) / 2, 0, 0, (s * Math.PI) / 2, () => k.poster(at.wide((first + s + 1) % 8), 0, Math.min(top, 34) - W / 2 - 1.6, 0.3, W, W / 2, pick(44 + s))); // the ends face oncoming traffic, over the roofs next door
+};
+// A theatre's canopy: lit boards on three sides, bulbs under the edge, and its name down the wall
+const marquee = (k, d, y) => k.in(0, y - 2, d / 2, 0, () => { const i = k.r(37) < 0.5 ? 0 : 1, W = 11, D = 3.4; k.box(0, 0, D / 2, W + 0.3, 1.7, D, 'plain', [0.3, 0.03, 0.03], 'flrtu'); k.pane(at.marquee(i), -W / 2, 0.15, D + 0.03, W, 1.38, [1.2, 1.2, 1.2]); for (const s of [1, -1]) k.in((s * (W + 0.3)) / 2, 0, D / 2, (s * Math.PI) / 2, () => k.pane(at.marquee(i), -D / 2 + 0.1, 0.5, 0.03, D - 0.2, 0.7, [1.2, 1.2, 1.2])); if (!k.fine) return; for (let q = 0; q <= 22; q++) for (const v of [0.05, 1.62]) k.pane(GLOW, (q / 22 - 0.5) * W - 0.07, v - 0.07, D + 0.05, 0.15, 0.15, [1.9, 1.6, 1.1]); for (let u = 0; u < 9; u++) for (let v = 0; v < 3; v++) { const x = (u / 8 - 0.5) * (W - 1), z = 0.6 + v * 1.1; k.quad('front', [x - 0.09, -0.02, z - 0.09], [x + 0.09, -0.02, z - 0.09], [x + 0.09, -0.02, z + 0.09], [x - 0.09, -0.02, z + 0.09], GLOW, [1.9, 1.6, 1.1]); } });
+
 export const USES = {
   // ---------- downtown ----------
   tower(k, b, H, C) { // office tower: lobby, shaft, setback, one of four tops
     const { w, d } = b, st = k.pick(1, ['curtain', 'curtain', 'bronze', 'ribbon', 'frame', 'seventies']), base = 6.4, wall = k.pick(2, ['stone', 'conc']), col = k.pick(4, [[0.46, 0.42, 0.35], [0.3, 0.28, 0.25], [0.56, 0.52, 0.45]]);
     k.tint = k.pick(5, [[1, 1, 1], [0.86, 0.95, 1.04], [1.08, 0.98, 0.86]]);
     ground(k, w, d, base, wall, col, (L) => k.lobby(L, base, { wall, col }));
-    k.in(0, base, 0, 0, () => k.tier(st, w, d, C - base));
+    k.in(0, base, 0, 0, () => k.tier(st, w, d, C - base)); hoard(k, b, d, base, C - base, C);
     if (C >= H - 1) { k.parapet(w, d, H, { col: PALE }); return k.plant(w, d, H, { mast: k.r(6) > 0.5 }); }
     k.parapet(w, d, C, { col: PALE });
     const W = w * 0.72, D = d * 0.72, top = k.r(8), crown = 7;
@@ -49,6 +64,7 @@ export const USES = {
     const { w, d } = b, st = k.pick(1, ['deco', 'deco', 'buffbrick', 'punched']), s = styleOf[st], base = 6.2, col = mul(s.rgb, 0.8);
     k.tint = k.pick(5, [[1, 1, 1], [0.84, 0.78, 0.7], [1.08, 0.96, 0.82]]);
     ground(k, w, d, base, 'stone', col, (L) => (k.r(9) > 0.45 ? k.shops(L, base, { wall: 'stone', col }) : k.lobby(L, base, { wall: 'stone', col, bay: 4 })));
+    if (k.r(38) < 0.5) marquee(k, d, base); hoard(k, b, d, base, C - base, C);
     const steps = C >= H - 1 ? [[1, H]] : [[1, C], [0.82, C + (H - C) * 0.45], [0.62, C + (H - C) * 0.8], [0.42, H]];
     let y = base;
     for (const [q, top] of steps) {
@@ -61,7 +77,7 @@ export const USES = {
   office(k, b, H) { // mid-rise office: lobby, one strong facade, name on the wall
     const { w, d } = b, st = k.pick(1, ['ribbon', 'punched', 'seventies', 'frame', 'curtain', 'bronze']), s = styleOf[st], base = 4.8, col = mul(s.rgb, 0.7);
     k.tint = k.pick(5, WARM); ground(k, w, d, base, s.wall === 'metal' ? 'stone' : s.wall, col, (L) => k.lobby(L, base, { col }));
-    k.in(0, base, 0, 0, () => k.tier(st, w, d, H - base)); k.parapet(w, d, H, { t: 'plain', col: mul(s.rgb, 0.85), out: 0.15 }); k.plant(w, d, H, { mast: k.r(6) > 0.7, big: 1.4 });
+    k.in(0, base, 0, 0, () => k.tier(st, w, d, H - base)); if (k.r(39) < 0.7) hoard(k, b, d, base, H - base, H); k.parapet(w, d, H, { t: 'plain', col: mul(s.rgb, 0.85), out: 0.15 }); k.plant(w, d, H, { mast: k.r(6) > 0.7, big: 1.4 });
     if (k.r(10) > 0.4) k.in(-w / 2, 0, 0, -Math.PI / 2, () => { k.box(0, 0, 0.9, 4.4, H + 3, 2, 'conc', mul(col, 1.15)); }); // lift core up one side
   },
   walkup(k, b, H) { // flats over shops: fire escape, cornice, water tank, blind party walls
@@ -75,6 +91,61 @@ export const USES = {
     if (k.fine) k.sides(w, d, (i, L) => { if (i) k.pipe(L / 2 - 0.8, 0, H); });
     k.parapet(w, d, H, { col: cc, out: 0.7, h: 1.5 }); k.plant(w, d, H, { tank: k.r(19) < 0.6, mast: k.r(6) > 0.6, big: 0.6 });
     if (k.r(20) > 0.6) k.in(0, 0, d / 2, 0, () => k.blade(at.strip(k.r(21) > 0.4 ? 'HOTEL' : 'DINER'), w / 2 - 1.2, base + 1, 1.5, 6));
+  },
+  brownstone(k, b, H) { // narrow town houses in a row: stoops, raised front doors, bays, one heavy cornice
+    const { w, d } = b, n = Math.max(2, Math.round(w / 5.8)), M = w / n, up = 1.5, base = 5.1, st = k.pick(1, ['deco', 'redbrick', 'buffbrick']), skin = k.pick(5, [[0.3, 0.17, 0.11], [0.36, 0.23, 0.16], [0.24, 0.13, 0.1], [0.42, 0.31, 0.21]]), wall = k.r(2) < 0.6 ? 'stone' : 'brick', s = styleOf[st]; k.tint = skin.map((v, i) => (v * 1.25) / s.rgb[i] / 0.8);
+    const trim = mul(skin, 1.5), iron = [0.05, 0.05, 0.05], cc = k.pick(12, [[0.12, 0.19, 0.15], [0.2, 0.1, 0.07], [0.34, 0.29, 0.22]]);
+    k.sides(w, d, (i, L) => { if (i) { k.service(L, base, 'brick', skin, i); k.wall(-L / 2, base, 0, L, H - base, 'brick', skin); k.in(0, base, 0, 0, () => k.bare(L, H - base, i)); } });
+    for (let q = 0; q < n; q++) k.in((q + 0.5) * M - w / 2, 0, d / 2, 0, () => {
+      const c = mul(skin, 0.85 + k.r(40 + q) * 0.35), door = (q % 2 ? 1 : -1) * (M / 2 - 1.15), win = -Math.sign(door) * 1.05, W = M - 2.5, bay = k.r(50 + q) < 0.55;
+      k.wall(-M / 2, 0, 0, M, up, 'stone', mul(c, 0.8)); k.box(win, 0.35, 0.03, W * 0.7, 0.75, 0.06, 'louvre', iron, 'flrt');
+      k.in(win, up, 0, 0, () => k.facade(st, W, base - up)); k.wall(door - 1.25, up, 0, 2.5, base - up, wall, c); if (M > W + 2.5) k.wall(-M / 2, up, -0.02, M, base - up, wall, c);
+      k.pane(at.door('house'), door - 0.55, up, 0.05, 1.1, 2.35); k.box(door - 0.78, up, 0.1, 0.24, 2.6, 0.3, 'stone', trim); k.box(door + 0.78, up, 0.1, 0.24, 2.6, 0.3, 'stone', trim); k.box(door, up + 2.6, 0.2, 2.1, 0.34, 0.6, 'plain', trim, 'flrtu');
+      const steps = k.fine ? 7 : 3; for (let j = 0; j < steps; j++) k.box(door, 0, 0.3 + (j + 0.5) * (2.1 / steps) - 0.1, 1.7, up * (1 - j / steps), 2.1 / steps, 'plain', mul(trim, j % 2 ? 0.92 : 1), 'flrt'); // the stoop
+      for (const e of [-0.95, 0.95]) if (k.fine) for (let j = 0; j < 4; j++) { const z = 0.35 + j * 0.56, y = up * (1 - j / 4.2); k.box(door + e, y - up * 0.24, z + 0.26, 0.2, up * 0.24 + 0.16, 0.56, 'stone', trim, 'flrt'); k.box(door + e, y + 0.16, z + 0.26, 0.05, 0.62, 0.05, 'plain', iron, 'fblr'); } // cheek walls and railings
+      if (k.fine) { k.rail(win, 0, 1.25, W + 0.4, 0.95, iron); k.lamp(door, up + 2.95, 0.5); }
+      k.box(0, base - 0.2, 0.05, M, 0.26, 0.3, 'plain', trim, 'flrtu');
+      k.in(0, base, 0, 0, () => k.facade(st, M, H - base));
+      if (bay) { const bw = Math.min(2.9, M * 0.52), h = H - base - 1.6; k.box(win, base, 0.4, bw, h, 0.8, wall, c, 'lrt'); k.in(win, base, 0.8, 0, () => k.facade(st, bw, h)); k.box(win, base - 0.35, 0.4, bw + 0.14, 0.35, 0.95, 'plain', trim, 'flru'); k.box(win, base + h, 0.42, bw + 0.24, 0.22, 1.05, 'plain', trim, 'flrt'); }
+    });
+    k.parapet(w, d, H, { col: cc, out: 0.75, h: 1.3 }); k.plant(w, d, H, { big: 0.45 }); if (k.fine) for (let q = 0; q <= n; q++) k.box((q / n - 0.5) * (w - 1), H, -d * 0.2, 0.7, 1.6, 1.1, 'brick', skin);
+  },
+  garage(k, b, H) { // motor repairs: an office, and bays you can see into
+    const { w, d } = b, h = H - 1.3, c = k.pick(5, [[0.5, 0.09, 0.05], [0.07, 0.2, 0.33], [0.62, 0.4, 0.05], [0.1, 0.25, 0.16]]), L0 = 5, m = Math.max(2, Math.floor((w - L0 - 0.6) / 4.5)), B = (w - L0) / m, flip = k.r(3) < 0.5 ? 1 : -1, top = 4.1;
+    k.sides(w, d, (i, L) => { if (i) k.service(L, h, 'block', PALE, i); });
+    k.in(0, 0, d / 2, 0, () => {
+      k.in(flip * (w / 2 - L0 / 2), 0, 0, 0, () => k.shops(L0, top, { wall: 'block', col: PALE, n: 1, names: [1], awn: 0, signs: false })); k.wall(-w / 2, top, 0, w, h - top, 'block', PALE); k.box(0, top + 0.1, 0.06, w, 0.5, 0.1, 'stripes', c, 'f');
+      for (let q = 0; q < m; q++) { const x = -flip * (w / 2 - (q + 0.5) * B), W = B - 0.9, open = k.r(30 + q) < 0.6, D = Math.min(7, d - 1.5);
+        for (const e of [-1, 1]) k.box(x + e * (B / 2 - 0.225), 0, -0.1, 0.45, top, 0.4, 'block', PALE, 'flr'); k.box(x, 3.7, -0.08, B, 0.4, 0.36, 'plain', c, 'fu');
+        if (!open) { k.pane(at.door('roller'), x - W / 2, 0, -0.22, W, 3.7); continue; }
+        if (!k.fine) { k.quad('wall', [x - W / 2, 0, -0.3], [x + W / 2, 0, -0.3], [x + W / 2, 3.7, -0.3], [x - W / 2, 3.7, -0.3], k.uv('plain', W, 3), [0.12, 0.1, 0.075]); continue; }
+        k.wall(x - B / 2, 0, -D, B, 3.7, 'block', [0.36, 0.34, 0.29]); k.flat(x, 0.02, -D / 2, B, D, 'conc', [0.16, 0.15, 0.14]); k.flat(x, 3.7, -D / 2, B, D, 'plain', [0.3, 0.28, 0.25], -1); k.quad('wall', [x - B / 2, 0, 0], [x - B / 2, 0, -D], [x - B / 2, 3.7, -D], [x - B / 2, 3.7, 0], k.uv('block', D, 3.7), [0.34, 0.32, 0.27]); k.quad('wall', [x + B / 2, 0, -D], [x + B / 2, 0, 0], [x + B / 2, 3.7, 0], [x + B / 2, 3.7, -D], k.uv('block', D, 3.7), [0.34, 0.32, 0.27]);
+        for (const e of [-1, 1]) k.quad('front', [x + e - 0.15, 3.66, -D + 1], [x + e + 0.15, 3.66, -D + 1], [x + e + 0.15, 3.66, -1], [x + e - 0.15, 3.66, -1], GLOW, [1.5, 1.5, 1.4]); // strip lights
+        const lift = k.r(60 + q) < 0.55 ? 1.45 : 0.05; if (lift > 1) for (const e of [-1, 1]) { k.box(x + e * 1.35, 0, -D / 2, 0.3, 3.2, 0.36, 'plain', c); k.box(x + e * 0.8, lift + 0.1, -D / 2, 1, 0.1, 0.14, 'plain', DARK, 'fbtu'); } // a two-post lift
+        inside(k, x, lift, -D / 2 - 0.2, k.r(70 + q) < 0.5 ? 0 : Math.PI, ['hatch', 'sedan', 'coupe', 'wagon'][Math.floor(k.r(80 + q) * 4)], [[0.5, 0.06, 0.04], [0.08, 0.16, 0.3], [0.5, 0.47, 0.4], [0.06, 0.07, 0.08], [0.5, 0.33, 0.08]][Math.floor(k.r(90 + q) * 5)]);
+        k.box(x + W * 0.36, 0, -D + 0.4, 0.8, 1.05, 0.5, 'plain', [0.45, 0.04, 0.03]); k.pane(at.ad(q % 4), x - 0.9, 1.5, -D + 0.03, 1.1, 1.1); for (let t = 0; t < 4; t++) k.drum(x - W * 0.4, t * 0.22, -D + 0.5, 0.33, 0.33, 0.2, 9, 'plain', [0.035, 0.034, 0.032]);
+      }
+      const W = Math.min(w * 0.72, 12); k.sign(k.r(7) < 0.75 ? 1 : 9, 0, h + 0.15, 0.3, W, W / 9); if (k.fine) for (const e of [-0.38, 0.38]) k.flood(W * e, h + 1.6);
+    });
+    k.parapet(w, d, H - 0.9, { t: 'plain', col: c, out: 0.12, h: 0.9 }); k.plant(w, d, h, { big: 0.9 });
+  },
+  dealer(k, b, H) { // new cars: a glass hall, a canopy, and rows of stock out front under bunting
+    const { w, d } = b, c = [0.07, 0.15, 0.3], W = w * 0.66, h = H - 0.9, D = 6;
+    k.sides(w, d, (i, L) => { if (i) k.service(L, H, 'clad', PALE, i); });
+    k.in(0, 0, d / 2, 0, () => {
+      k.in(w / 2 - (w - W) / 2, 0, 0, 0, () => k.lobby(w - W, h, { wall: 'plain', col: PALE, canopy: false }));
+      k.in(-(w - W) / 2, 0, 0, 0, () => { const n = Math.round(W / 4.2); k.flat(0, 0.1, -D / 2, W, D, 'tile', [0.62, 0.6, 0.55]); k.flat(0, h - 0.5, -D / 2, W, D, 'plain', [0.6, 0.58, 0.52], -1); k.wall(-W / 2, 0, -D, W, h, 'plain', [0.55, 0.52, 0.46]); for (const s of [1, -1]) k.quad('wall', [(s * W) / 2, 0, s > 0 ? -D : 0], [(s * W) / 2, 0, s > 0 ? 0 : -D], [(s * W) / 2, h, s > 0 ? 0 : -D], [(s * W) / 2, h, s > 0 ? -D : 0], k.uv('plain', D, h), [0.5, 0.47, 0.42]);
+        for (let i = 0; i <= n; i++) k.box((i / n - 0.5) * W, 0, 0, 0.14, h, 0.2, 'plain', [0.5, 0.5, 0.48], 'fblr'); k.box(0, 2.9, 0, W, 0.1, 0.12, 'plain', [0.5, 0.5, 0.48], 'fbtu'); k.box(0, 0, 0, W, 0.16, 0.3, 'plain', CONC, 'ft'); // glass hall: mullions only, so the cars inside show
+        for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * W; k.quad('front', [x - 1.2, h - 0.52, -4.4], [x + 1.2, h - 0.52, -4.4], [x + 1.2, h - 0.52, -1.2], [x - 1.2, h - 0.52, -1.2], GLOW, [1.3, 1.3, 1.25]); if (i % 2 === 0) inside(k, x, 0.1, -3, 0.5 - (i % 4) * 0.4, ['coupe', 'sedan', 'suv', 'wagon'][(i / 2) % 4], [[0.5, 0.04, 0.03], [0.08, 0.18, 0.4], [0.55, 0.53, 0.48], [0.5, 0.34, 0.06]][(i / 2) % 4]); else k.pane(at.ad(i % 4), x - 0.8, 1, -D + 0.04, 1.6, 1.6); } });
+      k.box(0, h, 0.7, w + 0.4, 0.9, 2, 'plain', PALE, 'fblrtu'); k.box(0, h + 0.1, 1.72, w + 0.5, 0.16, 0.06, 'plain', c, 'f'); k.sign(15, -(w - W) / 2, h + 0.95, 1.2, 10, 1.25);
+    });
+    k.flat(0, H, 0, w, d, 'gravel', [0.34, 0.32, 0.29]); k.plant(w, d, H, { big: 1.1 });
+    yard(k, b, (y, z) => {
+      for (let x = -w / 2 + 2; x < w / 2 - 1; x += 2.9) for (const q of [5.4, 11.6]) mark(k, y, x, z + q, 0.1, 4.8);
+      const px = -w / 2 + 1.4, pz = z + b.yard - 0.9; pylon(k, px, pz, y(px, pz), 6.2, () => { k.box(0, 0, 0, 4.6, 1.5, 0.4, 'plain', c, 'flrtu'); k.sign(15, 0, 0.5, 0.26, 4.3, 0.56); });
+      for (const x of [-w / 2 + 1.4, w / 2 - 1.4]) for (const q of [b.yard - 0.9, 1.6]) k.box(x, y(x, z + q), z + q, 0.1, 5.6, 0.1, 'plain', [0.55, 0.54, 0.5], 'fblr');
+      if (k.fine) { const line = (a, e) => { const n = Math.round(Math.hypot(e[0] - a[0], e[2] - a[2]) / 0.62); for (let i = 0; i < n; i++) { const P = (t) => [a[0] + (e[0] - a[0]) * t, a[1] + (e[1] - a[1]) * t - 4 * t * (1 - t) * 0.9, a[2] + (e[2] - a[2]) * t], p = P(i / n), q = P((i + 0.7) / n), o = [(p[0] + q[0]) / 2, p[1] - 0.42, (p[2] + q[2]) / 2], col = [[0.6, 0.05, 0.04], [0.75, 0.72, 0.64], [0.06, 0.16, 0.42], [0.7, 0.45, 0.05]][i % 4]; k.quad('wall', o, q, p, o, k.uv('plain', 0.4, 0.4), col); k.quad('wall', o, p, q, o, k.uv('plain', 0.4, 0.4), col); } }, T = (x, q) => [x, y(x, z + q) + 5.5, z + q], f = b.yard - 0.9, X = w / 2 - 1.4; line(T(-X, f), T(X, f)); line(T(-X, 1.6), T(-X, f)); line(T(X, 1.6), T(X, f)); } // bunting
+    });
   },
   block(k, b, H) { // two to four storeys of shops and offices, each with its own top
     const { w, d } = b, st = k.pick(1, ['loft', 'buffbrick', 'stucco', 'redbrick', 'frame', 'punched', 'stucco']), s = styleOf[st], base = 4.3, top = k.r(8);

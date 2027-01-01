@@ -622,6 +622,9 @@ for (let i = 0; i < 2600; i++) {
   tryAdd({ ...lot, x, z, yaw: near ? Math.atan2(near.tz * sg, -near.tx * sg) : Math.round(R() * 4) * Math.PI / 2 }, 7);
 }
 
+// Some plots went to the motor trade
+{ const low = solids.filter((b) => b.use === 'block' && b.h < 8 && districtAt(b.x, b.z) !== 'downtown' && (b.seed * 977) % 1 < 0.42); for (const b of low) { b.use = 'garage'; b.hides = 0; } const strips = solids.filter((b) => b.use === 'plaza'); for (const b of strips.slice(-2)) b.use = 'dealer'; } // plazas already hide nothing; garages have open bays
+
 // Containers and smokestacks in the industrial yards
 for (let i = 0; i < 420; i++) tryAdd({ x: 275 + R() * 310, z: -240 + R() * 470, w: 2.5, d: 9, h: R() < 0.5 ? 2.6 : 5.2, yaw: R() < 0.5 ? 0 : Math.PI / 2, kind: 'crate' }, 4);
 for (let i = 0, n = 0; i < 400 && n < 9; i++) n += !!tryAdd({ x: 275 + R() * 310, z: -240 + R() * 470, w: 3.4, d: 3.4, h: 34 + R() * 16, yaw: 0.6, kind: 'stack' }, 6);
@@ -634,7 +637,8 @@ for (let i = 0, n = 0; i < 400 && n < 9; i++) n += !!tryAdd({ x: 275 + R() * 310
     for (const side of [-1, 1]) for (let s = 16; s < road.samples.at(-1).s - 14; s += 5) {
       const p = sampleAt(road, s), d = districtAt(p.x, p.z); if (!['downtown', 'camden'].includes(d) || p.lift > 0.3) continue;
       const use = Q() < 0.62 ? 'walkup' : 'block', w = V(10, 15), deep = V(10, 14), off = road.hw + 5.2 + deep / 2, nx = -p.tz * side, nz = p.tx * side;
-      if (tryAdd({ use, kind: 'building', w, d: deep, h: use === 'walkup' ? V(14, d === 'downtown' ? 27 : 19) : [7.6, 11, 14.4][Math.floor(Q() * 3)], x: p.x + nx * off, z: p.z + nz * off, yaw: Math.atan2(-nx, -nz), tight: true, seed: Q() }, 4.9)) s += w;
+      const tall = use === 'walkup' ? V(14, d === 'downtown' ? 27 : 19) : [7.6, 11, 14.4][Math.floor(Q() * 3)], brown = use === 'walkup' && tall < 22; // the lower ones are brownstones
+      if (tryAdd({ use: brown ? 'brownstone' : use, kind: 'building', w, d: deep, h: brown ? Math.min(tall, 16) : tall, x: p.x + nx * off, z: p.z + nz * off, yaw: Math.atan2(-nx, -nz), tight: true, seed: Q() }, 4.9)) s += w;
     }
   }
 }
@@ -685,6 +689,27 @@ for (let i = 0; i < 16; i++) { // Central Plaza ring
   const a = (i / 16) * Math.PI * 2;
   trees.push({ x: PLAZA.x + Math.cos(a) * 36, z: PLAZA.z + Math.sin(a) * 28, y: 0, size: 0.9, palm: false, seed: R() });
 }
+{ // Rockport's suburbs are driven between walls of trees: rows behind the pavement, and woods where nothing was built. Own random numbers
+  const Q = rng(1971), cells = new Map(), cell = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`, lump = (x, z) => Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.017 - 0.6) + Math.sin((x + z) * 0.043) * 0.5;
+  const note = (t) => cells.set(cell(t.x, t.z), [...(cells.get(cell(t.x, t.z)) ?? []), t]); trees.forEach(note);
+  const room = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (cells.get(cell(x + i * 4, z + j * 4))?.some((t) => Math.hypot(t.x - x, t.z - z) < r)) return false; return true; };
+  for (const r of roads) if (!['alley', 'ramp', 'boulevard'].includes(r.kind) && !r.ring) for (const side of [-1, 1]) for (let s = 8; s < r.samples.at(-1).s - 8; s += 8.5) {
+    const p = r.samples[r.samples.findIndex((q) => q.s >= s)], d = districtAt(p.x, p.z), wide = r.kind === 'highway'; if (p.tunnel || d === 'downtown' || (p.lift > 1.5 && wide) || (d === 'industrial' && !wide) || d === 'camden') continue;
+    const first = r.hw + p.walk + (wide ? 8 : p.lift > 0.5 ? 6 : 2.2);
+    for (const [o, chance] of [[0, 0.72], [6, 0.62], [13, 0.7], [21, 0.6]]) {
+      const off = first + o + Q() * 3.5, a = (Q() - 0.5) * 6, x = p.x - p.tz * side * off + p.tx * a, z = p.z + p.tx * side * off + p.tz * a, size = 0.85 + Q() * 0.55, seed = Q(), go = Q() < chance * (lump(x, z) > -0.55 ? 1 : 0.25);
+      if (!go || !room(x, z, 3.2) || kerbGap(x, z, true) < (wide ? 7 : p.walk + 1.9) || !openSpot(x, z, 1.5)) continue;
+      const t = { x, z, y: footing(x, z), size, palm: false, seed }; trees.push(t); note(t);
+    }
+  }
+  for (let i = 0; i < 5200; i++) { // the woods behind them, and on the hills
+    const x = (Q() - 0.5) * 1700, z = -850 + Q() * 1330, d = districtAt(x, z), far = Math.max(Math.abs(x), -z) > 640, size = 0.9 + Q() * 0.7, seed = Q(); if (lump(x, z) < (far ? -0.35 : 0.15) || (!far && d !== 'rosewood' && d !== 'highway') || !room(x, z, 3.6) || kerbGap(x, z, true) < 7 || !openSpot(x, z, 1.6)) continue;
+    const t = { x, z, y: footing(x, z), size, palm: false, seed }; trees.push(t); note(t);
+  }
+  // which kind: neighbours are alike, and each part of town has its own
+  const mix = { downtown: ['street', 'street', 'street', 'maple'], rosewood: ['maple', 'oak', 'maple', 'elm', 'birch', 'oak', 'pine'], camden: ['oak', 'elm', 'street', 'poplar'], industrial: ['birch', 'poplar', 'street', 'pine'], highway: ['oak', 'pine', 'birch', 'elm', 'fir', 'maple', 'poplar'], hills: ['pine', 'fir', 'pine', 'oak', 'birch', 'maple'] };
+  for (const t of trees) { const far = Math.max(Math.abs(t.x), -t.z) > 640, l = mix[far ? 'hills' : districtAt(t.x, t.z)], stand = Math.abs(Math.sin(Math.floor(t.x / 34) * 12.9898 + Math.floor(t.z / 34) * 78.233) * 43758.5453) % 1; t.kind = t.palm ? 'palm' : l[Math.floor(((stand + ((t.seed * 13) % 1) * 0.42) % 1) * l.length)]; }
+}
 for (const t of trees) insert(solidMap, { x: t.x, z: t.z, w: 0.7, d: 0.7, h: 6, yaw: 0, y: t.y, kind: 'tree' }, t.x - 3, t.x + 3, t.z - 3, t.z + 3);
 const fountain = { x: PLAZA.x, z: PLAZA.z, w: 15, d: 15, h: 3, yaw: Math.PI / 4, y: 0, kind: 'none' };
 addSolid(fountain);
@@ -693,3 +718,8 @@ addSolid(fountain);
 export const signals = Object.keys(NODES).filter((k) => k[0] === 'g' && adj[k].length >= 4);
 export const greenNS = (time) => time % 18 < 9;
 export const amber = (time) => time % 9 > 7.4;
+/** how far along edge e from node k you are before you are clear of the junction */
+export const reach = (e, k) => {
+  for (let d = 2; d < 46; d += 0.5) { const p = pointOnEdge(e, k, d), w = roads[e.road].hw * 0.95; if (![0, w, -w].some((o) => roadsNear(p.x - p.tz * o, p.z + p.tx * o).some((h) => h.road.id !== e.road && Math.abs(h.y - p.y) < 1.2 && h.dist < h.road.hw + (o ? 0 : 1)))) return d; }
+  return 46;
+};

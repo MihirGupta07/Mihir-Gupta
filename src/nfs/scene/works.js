@@ -88,7 +88,7 @@ export const WORKS = {
   roofsign(k, s) { // a hoarding on a steel frame
     const w = s.w, h = s.look === 1 ? w / 8 + 0.5 : w / 2, y = 1.8; for (let i = 0; i <= 4; i++) { const x = (i / 4 - 0.5) * (w - 0.6); bar(k, [x, -0.4, 0], [x, y + h, 0], 0.1, DARK); if (k.fine || i % 2 === 0) bar(k, [x, -0.3, -3], [x, y + h * 0.8, -0.1], 0.09, DARK); } for (const q of [0.1, 0.95]) bar(k, [-w / 2, y * q + h * (q > 0.5 ? 1 : 0), -0.05], [w / 2, y * q + h * (q > 0.5 ? 1 : 0), -0.05], 0.08, DARK);
     k.box(0, y, 0.1, w, h, 0.16, 'plain', [0.14, 0.13, 0.12], 'fblrtu'); const i = Math.floor(k.r(3) * 24);
-    if (s.look === 1) k.pane(at.sign(i), -w / 2 + 0.2, y + 0.2, 0.2, w - 0.4, (w - 0.4) / 8); else { const a = [0, 1, 2, 3, 4, 6], j = Math.floor(k.r(4) * 6); for (const q of [0, 1]) k.pane(at.ad(a[(j + q * 3) % 6]), -w / 2 + 0.15 + q * (w / 2), y + 0.15, 0.2, w / 2 - 0.3, h - 0.3); }
+    if (s.look === 1) k.pane(at.sign(i), -w / 2 + 0.2, y + 0.2, 0.2, w - 0.4, (w - 0.4) / 8); else { k.pane(at.wide(Math.floor(k.r(4) * 8)), -w / 2 + 0.15, y + 0.15, 0.2, w - 0.3, h - 0.3, [1.1, 1.1, 1.1]); }
     if (k.fine) for (const x of [-0.3, 0, 0.3]) { bar(k, [x * w, y - 0.1, 0.1], [x * w, y - 0.2, 1.3], 0.04, DARK); k.lamp(x * w, y - 0.1, 1.3); }
   },
 };

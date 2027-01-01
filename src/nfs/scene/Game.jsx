@@ -4,12 +4,13 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { SoftShadows } from '@react-three/drei';
 import { EffectComposer, Bloom, Vignette, ToneMapping, SMAA, N8AO } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Ground, Buildings, Places, Trees, Lamps, Signals, Setpieces } from './City';
+import { Ground, Buildings, Places, Lamps, Signals, Setpieces } from './City';
+import { Trees } from './Trees';
 import { Traffic } from './Traffic';
 import { Life } from './Life';
 import { HeroCar } from './Gtr';
 import { SUN, U, NOISE, HAZE, sunRef } from './shading';
-import { Mirrors, VolumetricFog, Grade } from './post';
+import { Mirrors, VolumetricFog, MotionBlur, Grade } from './post';
 import { WEATHER } from '../weather';
 import { occlude, stats } from './stream';
 import { PLACES, DISCOVER_R, INTERACT_R, districtAt, roadsNear, solidsNear, ground, ceiling, lamps } from '../city';
@@ -17,8 +18,10 @@ import { softNear, KINDS as PROP_KINDS } from '../dressing';
 import { stepCar, resetCar, inWater } from '../physics';
 import { stepTraffic } from '../traffic';
 import { stepTrain, hitTrain, crossings } from '../life';
-import { rig, get, set, useGame, discover, toast, save, setWaypoint } from '../store';
-import { updateAudio, chime } from '../audio';
+import { rig, get, set, useGame, discover, toast, nearMiss, save, setWaypoint } from '../store';
+import { stepRush } from '../rush';
+import { stepSpeed, lens } from '../speed';
+import { updateAudio, chime, whoosh, missed } from '../audio';
 
 const damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -154,7 +157,7 @@ function Tyres() {
 
 // ---------- the loop ----------
 function Loop() {
-  const body = useRef(), cam = useRef({ yaw: rig.car.yaw, dist: 6, y: 0, shake: 0, fov: 60, roll: 0, ready: false }), clock = useRef({ save: 0, near: 0, route: 0, slow: 0 });
+  const body = useRef(), cam = useRef({ yaw: rig.car.yaw, lag: 0, kick: 0, boost: false, y: 0, shake: 0, fov: 60, roll: 0, ready: false }), clock = useRef({ save: 0, near: 0, route: 0, slow: 0 });
   const { camera } = useThree(), sight = useMemo(() => ({ view: new THREE.Frustum(), m: new THREE.Matrix4() }), []);
   useFrame((state, raw) => {
     const dt = Math.min(raw, 0.05), c = rig.car, s = get(), driving = s.mode === 'driving', t = clock.current;
@@ -175,6 +178,7 @@ function Loop() {
       if (rig.wantReset) { rig.wantReset = false; resetCar(c); }
       if (c.stuck > 3 || inWater(c)) { const wet = inWater(c); resetCar(c); toast(wet ? 'Out of the water' : 'Unstuck', 'Back on the road', 2200); }
       const pace = Math.hypot(c.vx, c.vz);
+      for (const e of stepRush(rig.rush, c, rig.traffic, dt)) if (e.miss) { nearMiss(e); missed(e.chain); } else whoosh(e.whoosh, e.side, pace);
       if (pace > 1.5) softNear(c.x, c.z, (p) => { // bins, fences, cones: they give way
         if (p.loose || Math.abs(p.y - c.y) > 1.6) return;
         const k = PROP_KINDS[p.t], sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), hit = (k.long ? [-1.2, 0, 1.2] : [0]).some((o) => { const dx = p.x + Math.cos(p.yaw) * o - c.x, dz = p.z - Math.sin(p.yaw) * o - c.z; return Math.abs(dx * sin + dz * cos) < 2.3 + k.r * 0.5 && Math.abs(dx * cos - dz * sin) < 0.95 + k.r * 0.6; });
@@ -234,14 +238,14 @@ function blockedAt(x, y, z) {
   return solidsNear(x, z).some((b) => { if (b.kind === 'tree' || y > b.y + b.h || y < b.y - 1) return false; const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), px = x - b.x, pz = z - b.z; return Math.abs(px * cs - pz * sn) < b.w / 2 + 0.5 && Math.abs(px * sn + pz * cs) < b.d / 2 + 0.5; });
 }
 function camPose(camera, k, c, s, dt, time) {
-  const speed = Math.hypot(c.vx, c.vz), calm = s.settings.reduced;
+  const speed = Math.hypot(c.vx, c.vz), calm = s.settings.reduced, fast = calm ? 0 : clamp(speed / 67, 0, 1.15) ** 1.4;
   let fov = 62;
   if (s.mode === 'menu' || s.mode === 'boot') { // slow showroom orbit
     const a = c.yaw + 0.62 + Math.sin(time * 0.09) * 0.42, r = 6.6;
     eye.set(c.x + Math.sin(a) * r, c.y + 1.15 + Math.sin(time * 0.13) * 0.25, c.z + Math.cos(a) * r);
     // the car sits right of centre, clear of the menu
     aim.set(c.x - Math.cos(a) * 1.7, c.y + 0.85, c.z + Math.sin(a) * 1.7);
-    fov = 42; k.ready = false;
+    fov = 42; k.ready = false; stepSpeed(rig.speed, 0, false, true, dt);
   } else {
     if (rig.orbitIdle > 0) rig.orbitIdle -= dt; else rig.orbit = damp(rig.orbit, 0, 2.5, dt);
     // lead slightly towards where the car is actually travelling
@@ -250,27 +254,33 @@ function camPose(camera, k, c, s, dt, time) {
     k.yaw += angle(want - k.yaw) * (1 - Math.exp(-(rig.view === 2 ? 22 : 5.2) * dt));
     k.y = damp(k.y, c.y, 14, dt);
     const yaw = k.yaw + rig.orbit + (rig.lookBack ? Math.PI : 0), [d0, h0] = [[5.1, 1.62], [7.8, 2.5], [0, 0]][rig.view];
-    k.dist = damp(k.dist, d0 + (calm ? 0 : speed * 0.012 + clamp(c.ax, -8, 14) * 0.05), 4, dt);
+    // The faster, the wider the lens, with the camera lower and closer so the car stays the same size and the road opens up around it.
+    // The car pulls away from the camera under power and runs back at it under braking.
+    if (c.boosting && !k.boost && !calm) k.kick = 1; k.boost = c.boosting; k.kick = damp(k.kick, 0, 3.2, dt);
+    k.lag = damp(k.lag, calm ? 0 : clamp(c.ax, -14, 16) * 0.06, c.ax < 0 ? 7 : 3.5, dt);
+    const dist = d0 * (1 - 0.11 * fast) + k.lag + k.kick * 0.35, up = h0 - 0.26 * fast;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (rig.view === 2) {
       eye.set(c.x + Math.sin(c.yaw) * 0.45, c.y + 1.22, c.z + Math.cos(c.yaw) * 0.45);
       aim.set(eye.x + sn * 10, eye.y - 0.45 - Math.sin(c.pitch) * 10, eye.z + cs * 10);
     } else {
       let d = 1.2;
-      while (d < k.dist && !blockedAt(c.x - sn * (d + 0.4), c.y + h0, c.z - cs * (d + 0.4))) d += 0.3;
-      d = Math.min(d, k.dist);
-      eye.set(c.x - sn * d, k.y + h0 + (k.dist - d) * 0.4 + Math.sin(c.pitch) * d * 0.8, c.z - cs * d);
+      while (d < dist && !blockedAt(c.x - sn * (d + 0.4), c.y + up, c.z - cs * (d + 0.4))) d += 0.3;
+      d = Math.min(d, dist);
+      eye.set(c.x - sn * d, k.y + up + (dist - d) * 0.4 + Math.sin(c.pitch) * d * 0.8, c.z - cs * d);
       eye.y = Math.max(Math.min(eye.y, ceiling(eye.x, eye.z, c.y + 1) - 0.4), ground(eye.x, eye.z, c.y + 2).y + 0.6);
-      aim.set(c.x + sn * 4, k.y + 0.72 - Math.sin(c.pitch) * 3, c.z + cs * 4);
+      const far = 4 + 7 * fast; aim.set(c.x + sn * far, k.y + 0.72 - Math.sin(c.pitch) * far * 0.75, c.z + cs * far);
     }
-    fov = 60 + (calm ? 0 : speed * 0.2 + (c.boosting ? 9 : 0));
+    fov = calm ? 60 : lens(stepSpeed(rig.speed, speed, c.boosting, c.braking || c.hand, dt), speed);
     k.shake = Math.max(damp(k.shake, 0, 7, dt), c.hit > 4 ? Math.min(0.22, c.hit * 0.012) : 0);
-    const sh = calm ? 0 : k.shake + (speed / 80) ** 3 * 0.012 + (c.boosting ? 0.012 : 0) + (!c.paved && c.grounded ? speed * 0.0007 : 0);
-    eye.x += (Math.random() - 0.5) * sh; eye.y += (Math.random() - 0.5) * sh; eye.z += (Math.random() - 0.5) * sh;
+    const sh = calm ? 0 : k.shake + (speed / 80) ** 2.2 * 0.02 + (c.boosting ? 0.014 : 0) + k.kick * 0.03 + (!c.paved && c.grounded ? speed * 0.0009 : 0);
+    const shiver = (n) => (Math.sin(time * 61 + n) + Math.sin(time * 89 + n * 2.3) + Math.sin(time * 143 + n * 4.1)) * 0.22 * sh; // smooth, unlike a new random number each frame
+    eye.x += shiver(0) * cs; eye.z -= shiver(0) * sn; eye.y += shiver(5); aim.y += shiver(9) * 0.6;
   }
-  k.fov = damp(k.fov, fov, 4, dt);
+  k.fov = damp(k.fov, fov, 9, dt); // the easing is in speed.js; this only softens cuts
+  k.roll = damp(k.roll, k.ready && !calm ? clamp(c.yawRate * c.vf * 0.0024, -0.045, 0.045) : 0, 4, dt); // leans into the bend
   if (import.meta.env.DEV && rig.fly) { eye.fromArray(rig.fly); aim.fromArray(rig.fly, 3); } // inspection camera: __nfs.rig.fly = [x, y, z, look x, y, z]
-  camera.position.copy(eye); camera.lookAt(aim);
+  camera.position.copy(eye); camera.lookAt(aim); if (k.roll) camera.rotateZ(k.roll);
   if (Math.abs(camera.fov - k.fov) > 0.02) { camera.fov = k.fov; camera.updateProjectionMatrix(); }
 }
 
@@ -287,19 +297,20 @@ const Cost = () => {
 const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu' }); }); return null; };
 
 export default function Game() {
-  const high = useGame((s) => s.settings.quality === 'high'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun;
+  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun;
   return (
     <Canvas key={high ? 'hi' : 'lo'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
       <fogExp2 attach="fog" color={w.haze[0]} density={w.fog * (high ? 1 : 1.45)} />
       {high && <SoftShadows size={14} samples={12} focus={0.35} />}
       <Weather w={w} /><Sky /><Sun shadows={high && w.shadows} w={w} />{w.rain > 0 && <Rain count={high ? DROPS : DROPS / 2} />}
-      <Ground /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
-      <Traffic count={high ? 34 : 20} /><Life people={high ? 90 : 36} />
+      <Ground blades={high ? [46, 150] : [24, 70]} /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
+      <Traffic count={high ? 34 : 20} /><Life people={high ? 130 : 50} />
       {import.meta.env.DEV && <Cost />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
       {high && (
         <EffectComposer multisampling={0}>
           <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />
+          {blur ? <MotionBlur /> : <></>}
           <VolumetricFog />
           <Bloom mipmapBlur intensity={0.8} luminanceThreshold={2.1} luminanceSmoothing={0.5} radius={0.76} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

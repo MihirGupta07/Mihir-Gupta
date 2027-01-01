@@ -130,6 +130,10 @@ for (const b of solids) {
     by(b, 'bin', e + U(1.6, 2.6), kerb - 0.2, wob(0.2)); if (R() < 0.35) by(b, 'mailbox', -e - U(1, 2), kerb - 0.2, Math.PI);
     if (b.use === 'hotel' && R() < 0.5) by(b, 'table', h * 0.6, 1.5, wob(0.6));
     if (R() < 0.3) by(b, 'news', -e + 0.4, kerb - 0.2, Math.PI);
+  } else if (b.use === 'garage') {
+    by(b, 'tyres', h * 0.55, 1, 0); by(b, 'tyres', h * 0.8, 1.1, 1); by(b, pick(['drums', 'barrel']), -h * 0.92, 1, 0); by(b, 'aboard', U(-0.3, 0.3) * h, 2, wob(0.5)); by(b, 'car', U(-0.2, 0.6) * h, 3.1, Q + wob(0.05)); by(b, 'bin', -h * 0.6, kerb ? kerb - 0.1 : 3, 0);
+  } else if (b.use === 'brownstone') {
+    for (const x of [-0.5, 0.02, 0.52]) if (kerb && R() < 0.8) by(b, pick(['planter', 'bin', 'meter', 'news']), x * h * 1.8, kerb - 0.15, Math.PI); for (const s of [-1, 1]) if (R() < 0.6) by(b, 'wheelie', s * h * 0.15, 0.6, 0);
   } else if (b.use === 'house') {
     const z = Math.max(3, (kerb ?? 8) - U(3.4, 4)), door = wob(1), q = R(), side = R() < 0.5 ? -1 : 1;
     if (q < 0.42) run(b, 'picket', -h - 1.5, h + 1.5, z, (x) => Math.abs(x - door) < 1.6 || (x * side > h - 3.2)); else if (q < 0.68) run(b, 'hedge', -h - 1.5, h + 1.5, z, (x) => Math.abs(x - door) < 1.8 || x * side > h - 3.2);
@@ -153,11 +157,12 @@ for (const b of solids) {
   if (b.yard) {
     const z = b.yard, hand = { hand: true };
     if (b.use === 'plaza') { for (let x = -h + 3.4; x < h - 1; x += 2.8) if (R() < 0.55) by(b, R() < 0.85 ? 'car' : 'van', x, 6.4 + wob(0.3), (R() < 0.6 ? Math.PI : 0) + wob(0.03), hand); by(b, 'bin', h * 0.4, 3.2, 0, hand); by(b, 'bench', -h * 0.35, 1, 0, hand); by(b, 'vending', h * 0.12, 0.7, 0, hand); by(b, 'news', -h * 0.6, 3.2, 0, hand); by(b, 'news', -h * 0.6 + 0.72, 3.2, 0, hand); }
+    if (b.use === 'dealer') { for (let x = -h + 3.45; x < h - 1.5; x += 2.9) for (const z of [5.4, 11.6]) if (Math.abs(x) > 2.6 && R() < 0.86) by(b, 'car', x, z, (z > 8 ? 0 : Math.PI) + wob(0.02), hand); by(b, 'planter', h * 0.2, 1.9, 0, hand); }
     if (b.use === 'diner') { for (let x = -h + 2.8; x < h; x += 2.8) if (Math.abs(x) > 2.4 && R() < 0.5) by(b, 'car', x, 5.6, Math.PI + wob(0.04), hand); by(b, 'bin', 2.6, 1.9, 0, hand); by(b, 'news', -2.4, 2, 0, hand); by(b, 'table', h * 0.7, 1.4, 0, hand); }
     if (b.use === 'gas') { by(b, 'ice', -h * 0.55, 0.9, 0, hand); by(b, 'vending', -h * 0.32, 0.7, 0, hand); by(b, 'tyres', h * 0.62, 1, 0, hand); by(b, 'bin', h * 0.45, 0.8, 0, hand); for (const s of [-5, 5]) { for (const q of [6, 11]) by(b, 'bollard', s, q, 0, hand); if (R() < 0.6) by(b, 'car', s + 2.2, 8.6, wob(0.04), hand); } by(b, 'cone', h * 0.8, 5, 0, hand); by(b, 'cabinet', h - 1, 2.6, 0, hand); }
     for (let i = 0; i < 5; i++) by(b, 'shrub', wob(h), z + 0.2, 0, { hand: true, s: 0.7 });
   }
-  if (!['house', 'plaza', 'diner', 'gas', 'tanks'].includes(b.use)) { // round the back
+  if (!['house', 'plaza', 'dealer', 'diner', 'gas', 'tanks'].includes(b.use)) { // round the back
     const o = { ...b, yaw: b.yaw + Math.PI };
     if (R() < 0.6) { const x = U(-h, h) * 0.7; by(o, 'dumpster', x, 1.15, wob(0.08)); by(o, pick(['crates', 'pallets', 'wheelie', 'bin']), x + 2.4, 1, wob(0.3)); }
     if (R() < 0.35) by(o, 'cabinet', U(-h, h) * 0.8, 0.75); if (R() < 0.35) by(o, pick(['car', 'van']), U(-h, h) * 0.6, 3.4, Q + wob(0.06));

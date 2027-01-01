@@ -80,9 +80,9 @@ export default function App() {
   const mode = useGame((s) => s.mode), calm = useGame((s) => s.settings.reduced);
   const [fonts, setFonts] = useState(false), [broken, setBroken] = useState(!hasWebGL);
   useControls();
-  useEffect(() => { // signs are painted onto canvases, so the face has to be ready first
+  useEffect(() => { // signs are painted onto canvases, so the faces and the photographs on the billboards have to be ready first
     const go = () => setFonts(true);
-    Promise.race([document.fonts.load('900 40px "Hanken Grotesk"'), new Promise((r) => setTimeout(r, 2500))]).then(go, go);
+    Promise.race([Promise.all([document.fonts.load('900 40px "Hanken Grotesk"'), document.fonts.load('40px "Rockport HUD"'), new Promise((r) => { const i = new Image(); i.onload = () => { rig.ads = i; r(); }; i.onerror = r; i.src = '/nfs-ads.webp'; })]), new Promise((r) => setTimeout(r, 2500))]).then(go, go);
   }, []);
   useEffect(() => { if (broken) set({ mode: 'menu' }); }, [broken]);
   return (

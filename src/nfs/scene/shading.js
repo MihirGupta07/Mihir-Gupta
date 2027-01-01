@@ -49,12 +49,17 @@ export const NOISE = `
  * caustic: rippling light on anything under water, and thrown up onto the bridge above it
  * water: the sea itself; needs a `depth` attribute
  * bake: ground lit by the baked map, handing over to live shadows near the car
+ * paint: a vehicle. Corners whose u is -9 are not painted: they ignore the instance's colour, and v is how rough they are
  * lots: paved ground around buildings, from paveLots in bake.js
  * fold: [w, h] size of the tiles in a sheet whose uvs were written by kit.js: tile 64 * column + 1 + u repeats inside its own cell, foldAt rows down
- * billboard: an instanced flat picture that turns to face the camera; needs a `kind` attribute picking its half of the texture
+ * billboard: an instanced flat picture that turns to face the camera; the number of pictures side by side, and needs a `kind` attribute picking one
+ * litter: fallen leaves, where the blue of paveLots says there are trees
+ * worn: tarmac of different ages: fine grain close to, and stretches that are bleached, crazed or newly laid
+ * sway: leaves moving a little in the wind
+ * blades: grass, one tuft for each `spot` (x, y, z, turn) and `tone` (colour, size), gone beyond this many metres
  */
 export function surface(mat, opts) {
-  const { fold = null, foldAt = 0, macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0, open = 0, glow = 0, lots = 0 } = opts;
+  const { fold = null, foldAt = 0, macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0, open = 0, glow = 0, lots = 0, paint = 0, litter = 0, sway = 0, blades = 0, worn = 0 } = opts;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;${water ? 'attribute float depth; varying float vDepth;' : ''}`)
@@ -67,8 +72,14 @@ export function surface(mat, opts) {
           q = batchingMatrix * q;
         #endif
         vWp = (modelMatrix * q).xyz; }${water ? 'vDepth = depth;' : ''}`);
+    if (paint) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRaw;').replace('#include <color_vertex>', '#include <color_vertex>\nvRaw = -1.; if (uv.x < -8.5) { vRaw = uv.y; vColor.rgb = color.rgb; }');
+    if (sway) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float k = smoothstep(1.5, 8., position.y) * .09; transformed.x += sin(uTime * 1.3 + position.y * .9 + position.z * 1.7) * k; transformed.z += cos(uTime * 1.7 + position.x * 1.9) * k; }`);
+    if (blades) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 spot, tone; uniform float uTime; varying vec3 vTone;').replace('#include <begin_vertex>', `vTone = tone.rgb; vec3 transformed;
+      { float c = cos(spot.w), s = sin(spot.w), k = tone.w * (1. - smoothstep(${(blades * 0.62).toFixed(1)}, ${blades.toFixed(1)}, distance(spot.xz, cameraPosition.xz))); transformed = vec3(c * position.x + s * position.z, position.y, c * position.z - s * position.x) * k;
+        transformed.xz += sin(uTime * 2.1 + spot.xz * .6) * position.y * .16 * k; transformed += spot.xyz; }`);
     if (billboard) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + kind) * .5;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv.x = (vMapUv.x + kind) / ${billboard.toFixed(1)};`)
       .replace('#include <beginnormal_vertex>', `vec3 bbAt = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz, bbTo = normalize(vec3(cameraPosition.x - bbAt.x, 0., cameraPosition.z - bbAt.z)), bbRight = vec3(bbTo.z, 0., -bbTo.x);
         vec3 objectNormal = normalize(bbRight * position.x * .5 + vec3(0., (position.y - 4.4) * .4, 0.) + bbTo * .8);`)
       .replace('#include <begin_vertex>', 'vec3 transformed = bbRight * position.x + vec3(0., position.y, 0.);');
@@ -79,12 +90,32 @@ export function surface(mat, opts) {
     // bk: what bake.js knows about this spot. inside: under a tunnel roof, where no daylight comes
     add('clipping_planes_fragment', `vec3 bk = texture2D(uBake, vWp.xz / 1900. + .5).rgb; float inside = ${open ? '0.' : '1. - smoothstep(.06, .24, bk.b)'}, damp = uDamp * (1. - inside);`);
     add('roughnessmap_fragment', 'roughnessFactor *= 1. - .42 * damp;');
+    if (paint) { f = f.replace('#include <common>', '#include <common>\nvarying float vRaw;'); add('metalnessmap_fragment', 'if (vRaw >= 0.) { roughnessFactor = vRaw; metalnessFactor = 0.; }'); }
+    if (blades) { f = f.replace('#include <common>', '#include <common>\nvarying vec3 vTone;'); add('map_fragment', 'diffuseColor.rgb *= vTone * 2.7;'); }
     if (glow) add('emissivemap_fragment', 'totalEmissiveRadiance *= uGlow;');
     if (macro) add('map_fragment', `{
       vec2 q = vec2(vWp.x + vWp.y * .73, vWp.z - vWp.y * .61);
       float big = fbm(q * .031), mid = fbm(q * .27 + 9.);
       diffuseColor.rgb *= 1. + ${macro.toFixed(3)} * ((big - .47) * 2.4 + (mid - .47) * 1.3);
       diffuseColor.rgb *= mix(vec3(1.), vec3(1.06, .99, .88), smoothstep(.4, .7, fbm(q * .06 + 31.)) * ${(macro * 1.4).toFixed(3)});
+    }`);
+    if (litter) add('color_fragment', `{
+      float fall = texture2D(uLots, vWp.xz / 1900. + .5).b * ${litter.toFixed(2)} * smoothstep(.25, .6, fbm(vWp.xz * .45 + 5.) + .12);
+      if (fall > .015) { // two layers of leaves, each in its own small square; far off only their colour is left
+        float blur = smoothstep(.02, .09, length(fwidth(vWp.xz))); vec3 mean = vec3(.2, .095, .028);
+        for (int i = 0; i < 2; i++) { vec2 g = vWp.xz * (i == 0 ? 6.5 : 9.) + float(i) * 3.7, id = floor(g); float h = hash21(id), a = h * 50.; vec2 q = fract(g) - .5 - (vec2(hash21(id + 7.), hash21(id + 13.)) - .5) * .4; q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+          float on = smoothstep(1., .75, length(q * vec2(2.9, 4.6))) * step(1. - fall * 1.15, h); vec3 hue = mix(mix(vec3(.3, .1, .02), vec3(.36, .22, .045), hash21(id + 21.)), vec3(.13, .07, .035), step(.7, hash21(id + 31.)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(hue, mean, blur), mix(on, fall * .42, blur)); }
+      }
+    }`);
+    if (worn) add('map_fragment', `{
+      vec2 w = vWp.xz; float px = length(fwidth(w)), age = fbm(w * .024 + 50.), old = smoothstep(.49, .6, age), fresh = smoothstep(.4, .33, age), n = vnoise(w * 1.3);
+      float lum = dot(diffuseColor.rgb, vec3(.33)), paint = smoothstep(.22, .36, lum); // leave the markings alone
+      vec3 tar = diffuseColor.rgb * (1. + old * .3 - fresh * .3) * mix(vec3(1.), vec3(1.04, 1., .93), old);
+      float web = min(abs(vnoise(w * .8 + n * .5) - .5), abs(vnoise(w.yx * 1.1 + 9. - n * .4) - .5)); // crazing, only where it is old
+      tar *= 1. - .5 * old * smoothstep(.014 + px * .6, .004, web) * smoothstep(.1, .02, px) * smoothstep(.4, .6, vnoise(w * .13 + 4.));
+      tar *= 1. + (hash21(floor(w * 42.)) - .5) * .42 * smoothstep(.03, .006, px) + (hash21(floor(w * 17.)) - .5) * .16 * smoothstep(.07, .015, px); // stones in the mix
+      diffuseColor.rgb = mix(tar, diffuseColor.rgb * (1. - .22 * old * step(.52, vnoise(w * 7.))), paint);
     }`);
     if (lots) add('color_fragment', `{
       vec2 w = vWp.xz; vec3 lot = texture2D(uLots, w / 1900. + .5).rgb; float n = fbm(w * .55 + 3.), m = fbm(w * .09 + 17.);
@@ -191,4 +222,4 @@ export function surface(mat, opts) {
   return mat;
 }
 // Car paint: parked, moving, all of it
-export const carPaint = (more) => surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.25, ...more }), { rim: 0.5 });
+export const carPaint = (more) => surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25, ...more }), { rim: 0.45, paint: 1 });

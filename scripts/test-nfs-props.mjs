@@ -22,7 +22,7 @@ for (const p of buildProps()) {
       for (let i = 0; i < g.n.length; i += 3) assert.ok(Math.abs(Math.hypot(g.n[i], g.n[i + 1], g.n[i + 2]) - 1) < 0.01, `${p.name}: a normal without a direction`);
     }
   }
-  assert.ok(tris.far > 0 && tris.far <= tris.near && tris.near < 1000, `${p.name}: ${tris.near} near, ${tris.far} far`);
+  assert.ok(tris.far > 0 && tris.far <= tris.near && tris.near < (['car', 'van', 'truck'].includes(p.name) ? 1500 : 1000) && tris.far < 700, `${p.name}: ${tris.near} near, ${tris.far} far`);
 }
 
 // --- placement ---

@@ -9,9 +9,10 @@ import { mul } from './kit';
 import { wheel } from './vehicles';
 import { U, surface } from './shading';
 import { props } from '../dressing';
-import { wagons, crossings, makePeople, stepPeople, heli, stepHeli, cowls, fans, smoke } from '../life';
+import { wagons, crossings, heli, stepHeli, cowls, fans, smoke } from '../life';
 import { PIER } from '../structures';
 import { bar } from './works';
+import { People } from './People';
 import { rig, get, useGame } from '../store';
 
 const INK = [0.03, 0.03, 0.03], RUST = [0.24, 0.07, 0.035], BLUE = [0.05, 0.09, 0.13], OCHRE = [0.5, 0.28, 0.05], GREY = [0.3, 0.3, 0.29];
@@ -42,52 +43,6 @@ const MODELS = {
   cabin: (k) => { k.box(0, -2.5, 0, 1.9, 1.1, 1.7, 'plain', [0.9, 0.9, 0.9], 'fblrtu'); k.box(0, -0.5, 0, 2, 0.16, 1.8, 'plain', [0.9, 0.9, 0.9], 'fblrtu'); for (const x of [-0.85, 0.85]) for (const z of [-0.75, 0.75]) k.box(x, -1.4, z, 0.08, 0.95, 0.08, 'plain', INK, 'fblr'); k.box(0, -0.4, 0, 0.12, 0.4, 2, 'plain', INK, 'fblr'); },
   rotor: (k) => { for (const a of [0, Math.PI / 2]) k.in(0, 1.5, 0.2, a, () => k.box(0, 0, 0, 0.32, 0.05, 11, 'plain', INK, 'fblrtu')); },
 };
-
-// ---------- people ----------
-const COATS = ['#6b6258', '#3c4350', '#7a3a30', '#8b8577', '#4c5a46', '#a08a62', '#2f3136', '#5d6e7e', '#74614c', '#8a5a34'].map((c) => new THREE.Color(c)), VEST = new THREE.Color('#d9651a');
-function person() {
-  const p = [], n = [], c = [], tag = [], index = [];
-  const box = (x, y, z, w, h, d, col, limb = [0, 0], coat = 0) => { // limb: which way it swings, and from what height. coat: 1 wears the coat colour, 2 is skin
-    for (const [a, b, q] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]]]) {
-      const k = p.length / 3; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = [0, 1, 2].map((i) => a[i] * s + b[i] * t + q[i]); p.push(x + (v[0] * w) / 2, y + ((v[1] + 1) * h) / 2, z + (v[2] * d) / 2); n.push(...q); c.push(...col); tag.push(...limb, coat); }
-      index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    }
-  };
-  const legs = [0.045, 0.045, 0.055], W = [1, 1, 1];
-  for (const s of [-1, 1]) { box(s * 0.1, 0.06, 0, 0.16, 0.8, 0.18, legs, [s, 0.86]); box(s * 0.1, 0, 0.05, 0.15, 0.08, 0.28, [0.03, 0.025, 0.02], [s, 0.86]); box(s * 0.27, 0.82, 0, 0.11, 0.6, 0.14, W, [-s * 0.8, 1.4], 1); box(s * 0.27, 0.74, 0, 0.09, 0.1, 0.1, W, [-s * 0.8, 1.4], 2); }
-  box(0, 0.8, 0, 0.42, 0.64, 0.24, W, [0, 0], 1); box(0, 1.44, 0, 0.12, 0.08, 0.12, W, [0, 0], 2); box(0, 1.5, 0.01, 0.19, 0.24, 0.21, W, [0, 0], 2); box(0, 1.66, -0.01, 0.21, 0.1, 0.24, [0.05, 0.035, 0.025]);
-  const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', p], ['normal', n], ['color', c], ['tag', tag]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
-  g.setIndex(index); return g;
-}
-function crowdMat() {
-  const m = surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { rim: 0.3 }), before = m.onBeforeCompile, key = m.customProgramCacheKey();
-  m.onBeforeCompile = (s, gl) => {
-    before(s, gl);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 tag, coat; attribute vec4 gait; varying float vGone;') // gait: step, stride, how far faded, skin tone
-      .replace('#include <color_vertex>', '#include <color_vertex>\n if (tag.z > 1.5) vColor.rgb = mix(vec3(.5, .3, .2), vec3(.1, .05, .03), gait.w); else if (tag.z > .5) vColor.rgb = coat; vGone = gait.z;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { float a = sin(gait.x) * tag.x * gait.y, d = max(tag.y - position.y, 0.) * step(.01, abs(tag.x)); transformed.z += sin(a) * d; transformed.y += (1. - cos(a)) * d + abs(cos(gait.x)) * .035 * gait.y; }`);
-    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vGone;\nvoid main() {\n if (vGone > fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) + .001) discard;');
-  };
-  m.customProgramCacheKey = () => `${key}crowd`; return m;
-}
-function People({ count }) {
-  const ref = useRef(), list = useRef(null);
-  const g = useMemo(() => { const geo = person(), gait = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4), coat = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3); geo.setAttribute('gait', gait); geo.setAttribute('coat', coat); return { geo, gait, coat, mat: crowdMat() }; }, [count]);
-  useEffect(() => () => { g.geo.dispose(); g.mat.dispose(); }, [g]);
-  useFrame((_, raw) => {
-    const all = (list.current ??= makePeople(count, rig.car)), mode = get().mode, dt = Math.min(raw, 0.05); let n = 0;
-    if (mode === 'driving' || mode === 'menu') stepPeople(all, rig.car, dt);
-    for (const p of all) {
-      if (!p.here || p.gone >= 1) continue;
-      const still = !p.path, sway = still ? Math.sin(U.uTime.value * 0.7 + p.step) * 0.12 : 0;
-      ref.current.setMatrixAt(n, compose(p.x, p.y, p.z, p.yaw + sway, p.size));
-      g.gait.setXYZW(n, p.step, still ? 0 : Math.min(0.85, 0.28 + p.v * 0.12), p.gone ?? 0, (p.tint * 7.3) % 1); (p.hat ? VEST : COATS[Math.floor(p.tint * COATS.length)]).toArray(g.coat.array, n * 3); n++;
-    }
-    ref.current.count = n; ref.current.instanceMatrix.needsUpdate = g.gait.needsUpdate = g.coat.needsUpdate = true;
-  });
-  return <instancedMesh ref={ref} args={[g.geo, g.mat, count]} castShadow receiveShadow frustumCulled={false} />;
-}
 
 // ---------- chimney smoke ----------
 const PUFFS = 16;

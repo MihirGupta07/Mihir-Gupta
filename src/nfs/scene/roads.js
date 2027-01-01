@@ -1,7 +1,7 @@
 // Everything you drive on, built from the road graph in city.js: tarmac, kerbs, markings, barriers, decks, signs, tracks, car park.
 // No DOM and no React, so Node can check it.
 import {
-  roads, railway, roadsNear, paving, land, joins, pointOnEdge, solids, caps, decks, GARAGE, RINGS, NODES, adj, PLACES, KERB, RAIL_LIFT, waterMask, kerbGap, rng, districtAt, front,
+  roads, railway, roadsNear, paving, land, joins, pointOnEdge, solids, caps, decks, GARAGE, RINGS, NODES, adj, PLACES, KERB, RAIL_LIFT, waterMask, kerbGap, rng, districtAt, front, reach,
 } from '../city.js';
 import { HASH } from './kit.js';
 import { Builder } from './build.js';
@@ -232,10 +232,6 @@ export function buildRoads() {
       } else if (r.kind === 'highway' && !p.med) mark(p, 0, r.hw - 0.4, 1, 0.4, [0.015, 0.015, 0.015]);
     }
   }
-  const reach = (e, k) => { // how far from the node before you are clear of the crossing
-    for (let d = 2; d < 46; d += 0.5) { const p = pointOnEdge(e, k, d), w = roads[e.road].hw * 0.95; if (![0, w, -w].some((o) => { const [x, , z] = V(p, o); return roadsNear(x, z).some((h) => h.road.id !== e.road && Math.abs(h.y - p.y) < 1.2 && h.dist < h.road.hw + (o ? 0 : 1)); })) return d; }
-    return 46;
-  };
   const arrow = (p, v, turn) => { // p faces the driver's way
     const T = (...q) => { const P = q.map(([a, b]) => [p.x + p.tx * a - p.tz * (v + b), p.y + 0.075, p.z + p.tz * a + p.tx * (v + b)]); paint.tri(P[0], P[2], P[1], [0, 0, 1, 0, 1, 1], WHITE); };
     mark(p, -0.2, v, 2.6, 0.17, WHITE);

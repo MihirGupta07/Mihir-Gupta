@@ -55,7 +55,7 @@ const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A 
 const Toggle = ({ k, children, on, off }) => { const v = useGame((s) => s.settings[k]); return <label className="row"><span>{children}</span><button role="switch" aria-checked={v} aria-label={children} onClick={() => { click(); setSetting(k, !v); }}>{v ? on : off}</button></label>; };
 const Slider = ({ k, children }) => { const v = useGame((s) => s.settings[k]); return <label className="row"><span>{children}</span><input type="range" min="0" max="1" step="0.05" value={v} onChange={(e) => setSetting(k, +e.target.value)} /></label>; };
 function Screen() {
-  const { quality, station, weather } = useGame((s) => s.settings), [sure, setSure] = useState(false);
+  const { quality, blur, station, weather } = useGame((s) => s.settings), [sure, setSure] = useState(false);
   return (
     <div className="veil wide" role="dialog" aria-label="Settings">
       <h2 className="title">Settings</h2>
@@ -64,6 +64,7 @@ function Screen() {
           <Slider k="sfx">Engine and effects</Slider><Slider k="city">City sounds</Slider><Slider k="music">Radio volume</Slider>
           <label className="row"><span>Station</span><select value={station} onChange={(e) => setSetting('station', +e.target.value)}>{STATIONS.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}<option value={3}>Off</option></select></label>
           <label className="row"><span>Graphics</span><select value={quality} onChange={(e) => setSetting('quality', e.target.value)}><option value="high">High</option><option value="low">Low</option></select></label>
+          {quality === 'high' && <label className="row"><span>Motion blur</span><select value={blur} onChange={(e) => setSetting('blur', e.target.value)}><option value="full">Full</option><option value="light">Light</option><option value="off">Off</option></select></label>}
           <label className="row"><span>Weather</span><select value={weather} onChange={(e) => setSetting('weather', e.target.value)}>{Object.entries(WEATHER).map(([k, w]) => <option key={k} value={k}>{w.name}</option>)}</select></label>
           <Toggle k="life" on="On" off="Off">People, train and helicopter</Toggle>
           <Toggle k="mouse" on="On" off="Off">Mouse moves the camera</Toggle><Slider k="sensitivity">Mouse sensitivity</Slider>

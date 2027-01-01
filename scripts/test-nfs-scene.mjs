@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import * as C from '../src/nfs/city.js';
 import { buildAll, USES } from '../src/nfs/scene/buildings.js';
-import { Kit, empty } from '../src/nfs/scene/kit.js';
+import { Kit, empty, at, SHOPS, FRONT, DISPLAYS, DOORS, STRIPS, PLATES, ICONS, TUBES, GLOW, tube } from '../src/nfs/scene/kit.js';
 import { structures } from '../src/nfs/structures.js';
 import { WORKS } from '../src/nfs/scene/works.js';
 import { chunk, watch, occlude, stats, STEP } from '../src/nfs/scene/stream.js';
@@ -75,7 +75,7 @@ for (const cell of built.cells) for (const lod of ['near', 'far']) for (const m 
   const X = (cell.cx + 0.5) * built.size, Z = (cell.cz + 0.5) * built.size;
   for (let i = 0; i < g.p.length; i += 3) assert.ok(Math.abs(g.p[i] - X) < 200 && Math.abs(g.p[i + 2] - Z) < 200 && Math.abs(g.p[i + 1] - 45) < 200, 'building too far from its cell');
 }
-assert.ok(near < 1.1e6 && far < 1.5e5, `too many triangles: ${near} near, ${far} far`);
+assert.ok(near < 1.2e6 && far < 1.6e5, `too many triangles: ${near} near, ${far} far`);
 assert.deepEqual(Object.keys(USES).filter((u) => !C.solids.some((b) => b.use === u)), [], 'a kind of building is never built');
 let looks = 0;
 for (const b of walls) if (b.use) {
@@ -88,6 +88,12 @@ for (const b of walls) if (b.use) {
   }
 }
 console.log(`buildings: ${near} triangles near, ${far} far, ${looks} looks through them all stopped`);
+
+// --- the sheet of signs and posters: every picture has a place of its own, and every shop a complete sign
+const each = (n, f) => Array.from({ length: n }, (_, i) => f(i)), pictures = [GLOW, ...TUBES.map((_, i) => tube(i)), ...each(SHOPS.length, at.sign), ...each(8, at.wide), ...each(8, at.tall), ...each(2, at.marquee), ...each(8, at.ad), ...each(8, at.way), ...each(3, at.mural), ...each(2, at.tag), ...DISPLAYS.map(at.display), ...DOORS.map(at.door), ...STRIPS.map(at.strip), ...PLATES.map(at.plate), ...ICONS.map(at.icon)];
+for (const a of pictures) assert.ok(a[0] >= 0 && a[2] <= 1 && a[1] >= -2 && a[3] <= -1 - 2048 / FRONT.h, 'a sign is off the sheet');
+pictures.forEach((a, i) => pictures.slice(i + 1).forEach((b) => assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], 'two signs share a place on the sheet')));
+for (const s of SHOPS) assert.ok(DISPLAYS.includes(s[3]) && ['box', 'logo', 'split', 'channel', 'gilt'].includes(s[4]) && s[6] && (s[4] === 'gilt' || /^#[0-9a-f]{6}$/.test(s[7])), `${s[0]}: incomplete sign`);
 
 // --- landmarks and bridges: nothing low over a road, and whatever a car could reach at bumper height is solid ---
 let checked = 0; const loose = {}, low = {};

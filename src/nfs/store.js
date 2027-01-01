@@ -2,6 +2,8 @@
 import { useSyncExternalStore } from 'react';
 import { SPAWN, PLACES, placeById, route } from './city';
 import { makeCar, resetCar } from './physics';
+import { makeRush } from './rush';
+import { makeSpeed } from './speed';
 
 const SAVE = 'mg-nfs';
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE)) ?? {}; } catch { return {}; } };
@@ -9,7 +11,7 @@ const saved = load();
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 
-export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, reduced };
+export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, reduced };
 let state = {
   mode: 'boot', // boot, menu, driving, paused, map, dossier
   back: 'menu', // where a dossier, the map or settings returns to
@@ -18,6 +20,7 @@ let state = {
   near: null, // place id within reach
   district: null,
   toast: null, // { kicker, title, key }
+  miss: null, // the last near miss: { oncoming, chain }
   waypoint: null, // place id
   minimap: true,
   tutorial: !saved.tutorialDone,
@@ -34,7 +37,7 @@ export function set(patch) {
 export const useGame = (pick) => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => pick(state));
 
 export const rig = {
-  car: makeCar(SPAWN), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
+  car: makeCar(SPAWN), rush: makeRush(), speed: makeSpeed(), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
   view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60, loose: new Set(), // props knocked off their feet
 };
 
@@ -56,6 +59,10 @@ export function toast(kicker, title, ms = 3600) {
   clearTimeout(toastTimer);
   set({ toast: { kicker, title, key: ++toastKey } });
   toastTimer = setTimeout(() => set({ toast: null }), ms);
+}
+export function nearMiss({ oncoming, chain, nitro }) {
+  rig.car.nitro = Math.min(1, rig.car.nitro + nitro);
+  set({ miss: { oncoming, chain } }); // the HUD takes it down when rig.rush says the run is over
 }
 export function discover(id) {
   if (state.found.includes(id)) return false;

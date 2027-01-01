@@ -66,9 +66,12 @@ assert.ok(L.train.v < 0.2 && Math.abs(parked.x - q.x) < 0.5 && q.s - L.train.s >
   for (let i = 0; i < 12 / DT; i++) stepTraffic(all, far, 0, DT); const gap = q.d - v.d; assert.ok(gap > 7 && gap < 18 && v.v < 0.3, `stopped ${gap.toFixed(1)} m from the track at ${v.v.toFixed(1)} m/s`);
   q.shut = false; for (let i = 0; i < 12 / DT; i++) stepTraffic(all, far, 0, DT); assert.ok(v.e !== e || v.d > q.d + 10, 'stayed at the crossing after the train'); }
 
-// --- people stay on the pavement, and out from under the car ---
-{ const car = makeCar(C.SPAWN), all = L.makePeople(70, car); let here = 0, n = 0;
-  for (let i = 0; i < 120 / DT; i++) { L.stepPeople(all, car, DT); if (i % 60 === 0) for (const p of all) { n++; if (!p.here) continue; here++; if (near(p, car) < 120) assert.ok(C.kerbGap(p.x, p.z) > 0.15, `someone is in the road at ${p.x | 0}, ${p.z | 0}`); assert.ok(near(p, car) > 3.3 || p.gone === 1); } }
-  console.log(`people: ${L.paths.length} stretches of pavement, ${L.spots.length} places to stand, ${((here / n) * 100).toFixed(0)}% out and about`); assert.ok(here / n > 0.85); }
+// --- people stay on the pavement, cross with the lights, keep out from under the car, and stand in whole groups ---
+{ const car = makeCar(C.SPAWN), all = L.makePeople(90, car); let here = 0, n = 0, crossed = 0, time = 0, sat = 0, talked = 0;
+  for (let i = 0; i < 120 / DT; i++) {
+    time += DT; L.stepPeople(all, car, DT, time); for (const p of L.afoot) { crossed++; assert.ok(C.greenNS(time) !== p.zebra.ns || time % 9 < 0.3, 'someone crosses against the lights'); }
+    if (i % 60 === 0) for (const p of all) { n++; if (!p.here) continue; here++; sat += p.pose === 4; talked += p.pose === 1; if (!p.walk && near(p, car) < 120) assert.ok(C.kerbGap(p.x, p.z) > 0.15, `someone is in the road at ${p.x | 0}, ${p.z | 0}`); const dx = p.x - car.x, dz = p.z - car.z, f = dx * Math.sin(car.yaw) + dz * Math.cos(car.yaw), l = dx * Math.cos(car.yaw) - dz * Math.sin(car.yaw); assert.ok(Math.abs(f) > 2.4 || Math.abs(l) > 1.1 || p.gone === 1, 'someone is under the car'); }
+  }
+  console.log(`people: ${L.paths.length} stretches of pavement, ${L.spots.length} places to stand or sit, ${L.zebras.length} crossings, ${((here / n) * 100).toFixed(0)}% out and about, ${(crossed * DT).toFixed(0)} s spent crossing`); assert.ok(here / n > 0.85 && crossed > 100 && sat && talked); }
 const sound = L.soundscape(away, false); assert.ok(sound.highway && sound.works && sound.site && sound.city > L.soundscape(away, true).city);
 console.log(`life: ${L.crossings.length} crossing, ${L.cowls.length} cowls, ${L.fans.length} fans, ${L.smoke.length} chimneys, ${props.filter((p) => ['car', 'van', 'truck', 'trailer'].includes(p.t)).length} parked vehicles`);

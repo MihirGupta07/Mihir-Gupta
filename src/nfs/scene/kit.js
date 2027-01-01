@@ -19,16 +19,22 @@ export const ROWS = [['plain', 192, 8], ['cornice', 128, 4], ['ribs', 128, 3], [
 export const TRIMS = {}, SHEET_H = 2048;
 { let y = 0; for (const [n, h, m] of ROWS) { TRIMS[n] = [-1 - (y + h - 3) / SHEET_H, -1 - (y + 3) / SHEET_H, m, y, h]; y += h; } }
 
-export const FRONT = { w: 2048, h: 4096 };
+export const FRONT = { w: 2048, h: 6144 };
 const px = (x, y, w, h) => [(x + 2) / FRONT.w, -1 - (y + h - 2) / FRONT.h, (x + w - 2) / FRONT.w, -1 - (y + 2) / FRONT.h];
-// Shops: sign, its colours, and which window display goes with it
+// Shops: name, board and letter colours, window display, then how ads.js paints the sign: kind, face, small print, second colour, logo
 export const SHOPS = [
-  ['NOODLE BAR', '#6d2a20', '#f4e2b8', 'cafe'], ['TYRES & EXHAUSTS', '#2b3a4e', '#f0e6d2', 'parts'], ['PAWN', '#8a6d22', '#1c1812', 'goods'], ['CAFÉ 07', '#36432f', '#f0e6d2', 'cafe'],
-  ['RECORDS', '#3d3039', '#e8b04a', 'records'], ['24H DELI', '#a4401f', '#f6ead0', 'food'], ['LAUNDRY', '#2f5a5c', '#eef0e4', 'laundry'], ['PIZZA', '#8c2a1e', '#f6ead0', 'cafe'],
-  ['BARBER', '#e3dccb', '#7c2420', 'goods'], ['HARDWARE', '#b8791c', '#1c1812', 'parts'], ['BOOKS', '#27382e', '#e6cf96', 'records'], ['FISH & CHIPS', '#2c4c66', '#f0e6d2', 'cafe'],
-  ['FLOWERS', '#5c7046', '#f6ead0', 'food'], ['ELECTRONICS', '#1f2a3a', '#dfe6ea', 'screens'], ['BAKERY', '#d8c39a', '#5a2f18', 'food'], ['SHOE REPAIR', '#4a3323', '#e6cf96', 'goods'],
-  ['LIQUOR', '#1d1b19', '#d8483a', 'food'], ['CAMERA SHOP', '#c9b98f', '#20262e', 'screens'], ['TAILOR', '#2a2a34', '#d9c9a0', 'clothes'], ['PHARMACY', '#e6e2d4', '#2f6b46', 'food'],
-  ['SURF & SKATE', '#c4662a', '#f8efda', 'clothes'], ['TRAVEL', '#355f78', '#f3ead6', 'screens'], ['VIDEO RENTAL', '#51263c', '#f1d27a', 'records'], ['GROCERY', '#41602f', '#f6ead0', 'food'],
+  ['LUCKY NOODLE', '#b3201a', '#ffd23c', 'cafe', 'split', 'fat', 'BOWLS & DUMPLINGS|TO GO', '#5a0f0c'], ["DUKE'S", '#f4efe0', '#b3201a', 'parts', 'logo', 'cond', 'AUTO REPAIR  ·  TIRES  ·  BRAKES', '#14346b', 'tyre'],
+  ['ACE PAWN', '#ffd11a', '#14110c', 'goods', 'box', 'cond', 'CASH LOANS  ·  GOLD  ·  GUITARS', '#b3201a'], ['Café 07', '#241a14', '#f2d9a4', 'cafe', 'gilt', 'script', 'ESPRESSO  ·  BREAKFAST ALL DAY'],
+  ['GROOVE', '#17141c', '#ff8a1e', 'records', 'channel', 'fat', 'NEW & USED VINYL', '#e8356a', 'record'], ['KWIK STOP', '#0d5c3a', '#ffffff', 'food', 'split', 'cond', 'OPEN|24 HOURS', '#ff6a14'],
+  ['SUDS', '#e9f3f4', '#1668a8', 'laundry', 'logo', 'fat', 'COIN LAUNDRY  ·  DROP-OFF SERVICE', '#2ea3c9', 'bubbles'], ["Sal's Pizza", '#f6efdd', '#c0261c', 'cafe', 'logo', 'script', 'BY THE SLICE  ·  WE DELIVER 555-0177', '#1f6b3a', 'slice'],
+  ["VIC'S BARBER SHOP", '#f3ead6', '#1d2f5c', 'goods', 'box', 'slab', 'WALK-INS WELCOME', '#b3201a'], ['KEEL HARDWARE', '#e08a14', '#15110d', 'parts', 'box', 'slab', 'LUMBER  ·  PAINT  ·  KEYS CUT', '#15110d'],
+  ['HARBOR BOOKS', '#16301f', '#e6c676', 'records', 'gilt', 'serif', 'NEW  ·  USED  ·  RARE'], ['Pier 9 Diner', '#0f2f4e', '#ff5a3c', 'cafe', 'channel', 'script', 'SEAFOOD  ·  BURGERS  ·  SHAKES', '#8fd6e8'],
+  ['Fern & Daughter', '#2c4a2c', '#f3e7c8', 'food', 'gilt', 'script', 'FLOWERS FOR EVERY OCCASION'], ['VOLTA', '#0b1c3c', '#ffe01a', 'screens', 'channel', 'gothic', 'CELL PHONES  ·  STEREO  ·  TV', '#5aa0ff', 'bolt'],
+  ['Oven Street Bakery', '#f1dfb8', '#6a2b14', 'food', 'box', 'fat', 'FRESH BREAD DAILY', '#c4661c'], ['HALLORAN', '#f4f1e8', '#12305f', 'parts', 'split', 'gothic', 'NEW & USED|MOTORS', '#b3201a'],
+  ['BAY LIQUOR', '#1a0f12', '#ff3b2e', 'food', 'channel', 'cond', 'BEER  ·  WINE  ·  LOTTO', '#ffd23c'], ['FOCAL', '#e8b80f', '#17161a', 'screens', 'logo', 'gothic', 'CAMERAS  ·  1-HOUR PHOTO', '#b3201a', 'lens'],
+  ['Morrow & Sons', '#14161d', '#d9c07a', 'clothes', 'gilt', 'serif', 'TAILORS  ·  SINCE 1938'], ['CROSS PHARMACY', '#f5f6ef', '#0d7a43', 'food', 'logo', 'gothic', 'PRESCRIPTIONS  ·  COSMETICS', '#c0261c', 'cross'],
+  ['DRIFT', '#e2521a', '#fff3d4', 'clothes', 'split', 'cond', 'SURF  SKATE|SNOW', '#12323c'], ['MERIDIAN TRAVEL', '#1b6fa8', '#ffffff', 'screens', 'box', 'gothic', 'FLIGHTS  ·  CRUISES  ·  VISAS', '#ffd23c'],
+  ['REWIND', '#5a1a6a', '#ffd21a', 'records', 'split', 'fat', 'VIDEO & DVD|GAMES', '#d3221c'], ['GREENFIELD MARKET', '#1f6a34', '#fff6dc', 'food', 'box', 'slab', 'PRODUCE  ·  DELI  ·  LOTTO', '#f0a21c'],
 ];
 export const DISPLAYS = ['cafe', 'parts', 'goods', 'records', 'food', 'laundry', 'screens', 'clothes'];
 export const DOORS = ['lobby', 'shop', 'service', 'house', 'dock', 'roller', 'office'];
@@ -42,10 +48,10 @@ export const at = {
   ad: (i) => px(i * 256, 3072, 256, 256), neon: (i) => px(5 * 256, 3072 + i * 128, 256, 128), way: (i) => px((i % 4) * 512, 3328 + Math.floor(i / 4) * 64, 512, 64), icon: (n) => px(ICONS.indexOf(n) * 128, 3456, 128, 128),
   mural: (i) => px(i * 512, 3584, 512, 512), tag: (i) => px(1536, 3584 + i * 256, 512, 256),
   display: (n) => px(DISPLAYS.indexOf(n) * 256, 2048, 256, 256), door: (n) => px(DOORS.indexOf(n) * 256, 2304, 256, 256), strip: (n) => px(1792 + STRIPS.indexOf(n) * 64, 2304, 64, 256),
-  sign: (i) => px((i % 4) * 512, 2560 + Math.floor(i / 4) * 64, 512, 64), plate: (n) => px(PLATES.indexOf(n) * 128, 2944, 128, 128),
+  sign: (i) => px((i % 2) * 1024, 4096 + Math.floor(i / 2) * 96, 1024, 96), wide: (i) => px((i % 4) * 512, i < 4 ? 2560 : 5248, 512, 256), tall: (i) => px(i * 256, 5504, 256, 512), marquee: (i) => px(i * 1024, 6016, 1024, 128), plate: (n) => px(PLATES.indexOf(n) * 128, 2944, 128, 128),
 };
 
-export const GLOW = px(1994, 2320, 44, 220); // a patch of plain light
+export const GLOW = px(1994, 2314, 44, 100), TUBES = ['#18f0c8', '#ff2a24', '#ffc028'], tube = (i) => px(1990, 2432 + i * 42, 52, 38); // patches of plain light, and of each colour of neon
 
 // ---------- window walls ----------
 // One bay of one floor: where the opening is (win: left, right, bottom, top as fractions), how deep it sits, how far the
@@ -204,6 +210,16 @@ export class Kit {
 
   // ---------- fittings ----------
   sign(i, x, y, z, w, h = w / 8) { const k = this.fine ? 'flrtu' : 'f'; if (this.fine) this.box(x, y - 0.06, z - 0.12, w + 0.14, h + 0.12, 0.2, 'plain', [0.1, 0.095, 0.09], k); this.pane(at.sign(i), x - w / 2, y, z, w, h); }
+  // A billboard fixed to a wall, edged with a neon tube (one of TUBES), with light bulbs, or (null) with nothing
+  poster(cell, x, y, z, w, h, neon) {
+    if (this.fine) this.box(x, y - 0.25, z - 0.1, w + 0.5, h + 0.5, 0.3, 'plain', [0.07, 0.068, 0.065], 'flrtu');
+    this.pane(cell, x - w / 2, y, z + 0.07, w, h, [1.15, 1.15, 1.15]);
+    const bar = (X, Y, W, H, c, cell = GLOW) => this.pane(cell, x + X - W / 2, y + Y - H / 2, z + 0.1, W, H, c);
+    if (neon >= 0) { const c = [1.6, 1.6, 1.6]; for (const s of [0, 1]) { bar(0, s * h, w + 0.3, 0.22, c, tube(neon)); bar((s - 0.5) * w, h / 2, 0.22, h, c, tube(neon)); } return; }
+    if (neon === null) return;
+    if (!this.fine) return;
+    for (const s of [0, 1]) { for (let i = 0, n = Math.round(w / 0.75); i <= n; i++) bar((i / n - 0.5) * w, s * (h + 0.24) - 0.12, 0.15, 0.15, [1.9, 1.7, 1.3]); for (let i = 1, n = Math.round(h / 0.75); i < n; i++) bar((s - 0.5) * (w + 0.24), (i / n) * h, 0.15, 0.15, [1.9, 1.7, 1.3]); }
+  }
   plate(n, x, y, z, w) { this.pane(at.plate(n), x - w / 2, y, z, w, w); }
   // Sign standing out from the wall, read from both directions along the street
   blade(cell, x, y, w, h) {
@@ -246,7 +262,7 @@ export class Kit {
   shops(w, h, { wall = 'stone', col = [0.5, 0.45, 0.37], n = Math.max(1, Math.round(w / 6.4)), names, first = Math.floor(this.r(7) * SHOPS.length), awn = 0.5, board = 0.95, signs = true } = {}) {
     const M = w / n, pier = 0.55, top = h - board - 0.35, tops = [[0.42, 0.08, 0.05], [0.06, 0.16, 0.11], [0.09, 0.13, 0.26], [0.5, 0.3, 0.07], [0.4, 0.37, 0.3]];
     for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (i + 0.5) * M, id = names ? names[i % names.length] : (first + i * 7) % SHOPS.length, inner = M - pier, sh = SHOPS[id], left = this.r(200 + i) < 0.5 ? -1 : 1, dw = 1.25, tone = mul(hex(sh[1]), 0.8);
+      const x = -w / 2 + (i + 0.5) * M, id = names ? names[i % names.length] : (first + i * 7) % SHOPS.length, inner = M - pier, sh = SHOPS[id], left = this.r(200 + i) < 0.5 ? -1 : 1, dw = 1.25, bg = hex(sh[1]), tone = mul(bg[0] + bg[1] + bg[2] > 1.2 ? hex(sh[7]) : bg, 0.8);
       const sw = Math.min(inner - 0.3, board * 7.2), z = this.fine ? -0.55 : 0;
       this.pane(at.display(sh[3]), x - inner / 2, this.fine ? 0.55 : 0, z, inner, top - (this.fine ? 0.55 : 0));
       this.box(x, top, -0.2, M, h - top, 0.5, wall, col, 'fu');
@@ -290,7 +306,8 @@ export class Kit {
   // A wall with no windows, as the years leave it: an old advert or a mural, bricked-up openings, patched render, pipes and vents
   bare(w, h, id = 0) {
     const r = (n) => this.r(600 + id * 24 + n), W = Math.min(w * 0.82, h * 0.86, 11), big = W > 5 && r(0) < 0.72, x = (r(2) - 0.5) * (w - W) * 0.7;
-    if (big) this.pane(at.mural(Math.floor(r(1) * 2.6)), x - W / 2, h - W - 0.7 - r(3) * Math.max(0, h - W - 1.6) * 0.5, 0.03, W, W, [0.82, 0.8, 0.76]);
+    if (big && r(5) < 0.45) { const B = Math.min(w * 0.86, 13), y = Math.max(0.6, h - B / 2 - 1.2); this.poster(at.wide(Math.floor(r(1) * 8)), 0, y, 0.12, B, B / 2, null); if (this.fine) for (const q of [-0.3, 0, 0.3]) this.lamp(q * B, y - 0.3, 1); }
+    else if (big) this.pane(at.mural(Math.floor(r(1) * 2.6)), x - W / 2, h - W - 0.7 - r(3) * Math.max(0, h - W - 1.6) * 0.5, 0.03, W, W, [0.82, 0.8, 0.76]);
     if (!this.fine) return;
     if (!big) for (let i = 0, n = Math.floor(w / 4.2), m = Math.floor(h / 3.6); i < n * m; i++) if (r(4 + (i % 9)) + this.r(700 + i) > 0.95) { const X = ((i % n) + 0.5) * (w / n) - w / 2, Y = Math.floor(i / n) * 3.6 + 1; this.wall(X - 0.55, Y, 0.015, 1.1, 1.7, i % 3 ? 'block' : 'brick', i % 3 ? [0.42, 0.4, 0.36] : [0.34, 0.24, 0.19]); this.box(X, Y - 0.14, 0.05, 1.3, 0.14, 0.1, 'plain', [0.5, 0.47, 0.41], 'flrt'); }
     for (let i = 0; i < 2; i++) { const pw = 1.4 + r(14 + i) * 2.6; this.wall((r(16 + i) - 0.5) * (w - pw) - pw / 2, r(18 + i) * (h - 2.4), 0.012, pw, 1 + r(20 + i) * 1.4, 'stucco', i ? [0.5, 0.46, 0.4] : [0.36, 0.33, 0.3]); }

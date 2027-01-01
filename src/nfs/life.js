@@ -1,6 +1,6 @@
 // What goes on in the background: the freight train, people on the pavements, a helicopter now and then, and what the city sounds like from here.
 // Pure data and steps, like traffic.js. scene/Life.jsx draws it, audio.js plays it.
-import { roads, railway, edges, solids, roadsNear, solidsNear, kerbGap, districtAt, footing, front } from './city.js';
+import { roads, railway, edges, adj, solids, signals, greenNS, reach, pointOnEdge, roadsNear, solidsNear, kerbGap, districtAt, footing, front } from './city.js';
 import { props, sites } from './dressing.js';
 import { CIRCLES, hitBox } from './physics.js';
 import { HASH } from './scene/kit.js';
@@ -69,44 +69,96 @@ for (const r of roads) for (const side of [-1, 1]) {
   }
   end();
 }
-const beside = (p, x, z, turn = 0, hat = false) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), X = p.x + x * c + z * s, Z = p.z - x * s + z * c; if (kerbGap(X, Z) > 0.5) spots.push({ x: X, y: footing(X, Z), z: Z, yaw: p.yaw + turn, hat, busy: hat ? 1 : BUSY[districtAt(X, Z)] }); };
+// A place to stand. pose: what they do there. Places with the same `set` fill up together, so groups are whole
+export const POSES = ['stand', 'talk', 'phone', 'pockets', 'sit'];
+const taken = (x, z) => solidsNear(x, z).some((b) => { const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = x - b.x, dz = z - b.z; return Math.abs(dx * c - dz * s) < b.w / 2 + 0.35 && Math.abs(dx * s + dz * c) < b.d / 2 + 0.35; });
+const stand = (x, z, yaw, { hat = false, pose = 'pockets', set, clear = true } = {}) => { if (kerbGap(x, z) > 0.5 && !(clear && taken(x, z))) spots.push({ x, y: footing(x, z), z, yaw, hat, pose, set, busy: hat ? 1 : BUSY[districtAt(x, z)] }); };
+const beside = (p, x, z, turn = 0, o) => { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); stand(p.x + x * c + z * s, p.z - x * s + z * c, p.yaw + turn, o); };
+const loose = new Map(); for (const p of props) { const k = `${p.x >> 3},${p.z >> 3}`; loose.set(k, [...(loose.get(k) ?? []), p]); }
+const bare = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (loose.get(`${(x >> 3) + i},${(z >> 3) + j}`)?.some((p) => Math.hypot(p.x - x, p.z - z) < r + (p.t === 'car' || p.t === 'van' ? 1.6 : 0))) return false; return true; };
+let sets = 0;
+const group = (x, z, n, yaw) => { const id = ++sets; for (let i = 0; i < n; i++) { const a = yaw + (i / n) * 6.283, r = n === 2 ? 0.48 : 0.62; stand(x + Math.sin(a) * r, z + Math.cos(a) * r, a + Math.PI, { pose: i === 0 || HASH(id, i) < 0.4 ? 'talk' : 'pockets', set: id }); } };
 for (const p of props) {
-  if (p.t === 'shelter') { beside(p, -1, 0.7); beside(p, 0.9, 0.5, 0.4); } // waiting for a bus
-  if (p.t === 'table') { beside(p, 1.1, 0.2, -Math.PI / 2); beside(p, -1.1, -0.1, Math.PI / 2); }
-  if (p.t === 'news') beside(p, 0, 0.9, Math.PI);
-  if (p.t === 'forklift') beside(p, 2, 0.6, -1.2, true);
+  const q = HASH(Math.floor(p.seed * 4294967295), 31);
+  if (p.t === 'shelter') { const set = ++sets; beside(p, -1, 0.7, 0, { set, pose: 'phone', clear: false }); beside(p, 0.9, 0.5, 0.4, { set, clear: false }); beside(p, 0.2, -0.3, 0, { set, pose: 'sit', clear: false }); } // waiting for a bus
+  if (p.t === 'busSign') { const set = ++sets; beside(p, 0.9, 0.2, 0.2, { set }); beside(p, 1.8, 0.4, -0.3, { set, pose: 'phone' }); }
+  if (p.t === 'table') { const set = ++sets; for (const i of q < 0.5 ? [0, 1] : [1, 2]) { const a = i * 2.1 + 0.6; beside(p, Math.sin(a) * 0.7, Math.cos(a) * 0.7, a + Math.PI + 0.2 * (i - 1), { pose: 'sit', set, clear: false }); } }
+  if (p.t === 'bench' && q < 0.6) { const set = ++sets; beside(p, q < 0.3 ? -0.45 : 0.4, 0.02, 0, { pose: 'sit', set, clear: false }); if (q < 0.25) beside(p, 0.4, 0.02, 0, { pose: 'sit', set, clear: false }); }
+  if (p.t === 'news' && q < 0.4) beside(p, 0, 0.9, Math.PI);
+  if (p.t === 'vending') beside(p, 0, 0.95, Math.PI, { pose: 'stand' });
+  if ((p.t === 'car' || p.t === 'van') && p.kerb === undefined && q < 0.16) beside(p, q < 0.08 ? 1.35 : -1.35, 0.3, q < 0.08 ? -1.9 : 1.9, { pose: q < 0.05 ? 'phone' : 'stand', clear: false }); // by their car
+  if (p.t === 'forklift') beside(p, 2, 0.6, -1.2, { hat: true, pose: 'stand' });
 }
-for (const q of sites) for (const [x, z, a] of [[2, 1, 2.4], [3.2, 2, -2], [-3, -4.4, 0.6], [8, -1, -1.6], [-8, 5, 1]]) beside(q, x, z, a, true);
+for (const b of solids) if (['walkup', 'block', 'hotel', 'plaza', 'diner', 'gas', 'deco', 'office', 'garage', 'dealer', 'brownstone'].includes(b.use)) { // outside shops and front doors
+  const seed = Math.floor(b.seed * 4294967295);
+  for (let i = 0, x = -b.w / 2 + 2.5; x < b.w / 2 - 2; x += 6.4, i++) {
+    const q = HASH(seed, 300 + i), [X, Z] = front(b, x + q * 2, b.use === 'brownstone' ? 3.3 : 1.9); if (q > (b.use === 'office' || b.use === 'brownstone' ? 0.25 : 0.6) || !bare(X, Z, 1.3)) continue;
+    if (q < 0.34) group(X, Z, q < 0.2 ? 2 : 3, q * 20); else stand(X, Z, b.yaw + (q < 0.45 ? Math.PI : 0.3), { pose: q < 0.45 ? 'pockets' : 'phone' }); // looking in the window, or on the phone
+  }
+}
+for (const q of sites) for (const [x, z, a] of [[2, 1, 2.4], [3.2, 2, -2], [-3, -4.4, 0.6], [8, -1, -1.6], [-8, 5, 1]]) beside(q, x, z, a, { hat: true, pose: 'stand', clear: false });
+
+// Crossings with signals: from kerb a to kerb b while the traffic on that road is held
+const groups = new Map(); for (const s of spots) if (s.set !== undefined) groups.has(s.set) ? groups.get(s.set).push(s) : groups.set(s.set, [s]);
+export const zebras = [];
+for (const k of signals) for (const e of adj[k]) {
+  const r = roads[e.road], d = reach(e, k); if (r.hw > 7.6 || r.kind === 'alley' || e.len < d + 12 || d > 30) continue;
+  const p = pointOnEdge(e, k, d + 2), at = (o) => { const x = p.x - p.tz * o, z = p.z + p.tx * o; return { x, z, y: footing(x, z) }; }, a = at(-r.hw - 0.9), b = at(r.hw + 0.9);
+  if (p.lift > 0.2 || [a, b].some((q) => kerbGap(q.x, q.z) < 0.4 || taken(q.x, q.z))) continue;
+  zebras.push({ a, b, tx: p.tx, tz: p.tz, ns: Math.abs(p.tz) > Math.abs(p.tx), len: 2 * r.hw + 1.8, y: p.y, busy: BUSY[districtAt(p.x, p.z)] });
+}
+const mayWalk = (z, time) => greenNS(time) !== z.ns && time % 9 < 1.2; // the lights have just changed in their favour
+export const afoot = []; // whoever is on the road this moment, for the traffic to mind
 
 const WIDE = 125;
-function settle(p, car, fresh = !p.born) { // somewhere new, and out of sight unless the player has only just arrived (fresh)
-  for (let i = 0; i < 24; i++) {
-    const still = Math.random() < 0.3, at = still ? pick(spots) : pick(paths), k = still ? 0 : Math.floor(Math.random() * (at.pts.length - 1)), q = still ? at : at.pts[k], away = Math.hypot(q.x - car.x, q.z - car.z);
-    if (away > WIDE || away < (fresh ? 9 : 55) || Math.random() > at.busy || (still && at.by)) continue;
+function settle(p, car, list, fresh = !p.born) { // somewhere new, and out of sight unless the player has only just arrived (fresh)
+  const free = (q) => !q.by && q.busy > Math.random(), put = (at, q, more) => {
     if (p.spot) p.spot.by = null;
-    Object.assign(p, { path: still ? null : at, spot: still ? at : null, k, t: 0, dir: Math.random() < 0.5 ? 1 : -1, x: q.x, y: q.y, z: q.z, yaw: q.yaw ?? 0, v: still ? 0 : p.pace, hat: !!at.hat, age: fresh ? 1 : 0, born: true, here: true });
-    if (still) at.by = p; return;
+    Object.assign(p, { path: null, spot: null, zebra: null, k: 0, t: 0, dir: Math.random() < 0.5 ? 1 : -1, x: q.x, y: q.y, z: q.z, yaw: q.yaw ?? 0, v: 0, side: 0, hat: !!at.hat, pose: 0, age: fresh ? 1 : 0, born: true, here: true }, more);
+    if (p.spot) at.by = p;
+  }, far = (q) => { const d = Math.hypot(q.x - car.x, q.z - car.z); return d < WIDE && d > (fresh ? 9 : 55); };
+  const sit = (at) => put(at, at, { spot: at, pose: POSES.indexOf(at.pose) });
+  for (const o of list ?? []) { const seat = o.here && o.spot && groups.get(o.spot.set)?.find((s) => !s.by && far(s)); if (seat) return sit(seat); } // complete a group first
+  for (let i = 0; i < 30; i++) {
+    const q = Math.random();
+    if (q < 0.45) { const at = pick(spots); if (far(at) && free(at)) return sit(at); continue; }
+    if (q < 0.58 && zebras.length) { const z = pick(zebras), s = Math.random() < 0.5 ? 1 : -1, from = s > 0 ? z.a : z.b, o = (Math.random() - 0.5) * 2; if ([z.a, z.b].some((c) => kerbGap(c.x + z.tx * o, c.z + z.tz * o) < 0.35)) continue; if (far(from) && z.busy > Math.random()) return put(z, { x: from.x + z.tx * o, y: from.y, z: from.z + z.tz * o, yaw: Math.atan2((z.b.x - z.a.x) * s, (z.b.z - z.a.z) * s) }, { zebra: z, dir: s, off: o, pose: 3, walk: false }); continue; }
+    const at = pick(paths), k = Math.floor(Math.random() * (at.pts.length - 1)); if (!far(at.pts[k]) || Math.random() > at.busy) continue;
+    return put(at, at.pts[k], { path: at, k, v: p.pace });
   }
   p.here = false;
 }
-export const makePeople = (n, car) => Array.from({ length: n }, () => { const p = { pace: 1.1 + Math.random() * 0.6, tint: Math.random(), size: 0.92 + Math.random() * 0.14, step: Math.random() * 6, jit: (Math.random() - 0.5) * 1.1, v: 0 }; settle(p, car); return p; });
-export function stepPeople(list, car, dt) {
-  const fast = Math.hypot(car.vx, car.vz), loose = fast > 3 && kerbGap(car.x, car.z) > -1.5; // a car on, or nearly on, the pavement
-  const jumped = Math.hypot(car.x - list.x, car.z - list.z) > 40; list.x = car.x; list.z = car.z; // fast travel
+export const makePeople = (n, car) => { const list = []; for (let i = 0; i < n; i++) { const p = { pace: 1.15 + Math.random() * 0.5, tint: Math.random(), size: 0.93 + Math.random() * 0.13, step: Math.random() * 6, jit: (Math.random() - 0.5) * 1.1, v: 0 }; settle(p, car, list); list.push(p); } return list; };
+export function stepPeople(list, car, dt, time = 0) {
+  const fast = Math.hypot(car.vx, car.vz), wild = fast > 3 && kerbGap(car.x, car.z) > -1.5, sx = Math.sin(car.yaw), sz = Math.cos(car.yaw); // wild: a car on, or nearly on, the pavement
+  const jumped = Math.hypot(car.x - list.x, car.z - list.z) > 40; list.x = car.x; list.z = car.z; afoot.length = 0; // fast travel
+  if (jumped) for (const p of list) { if (p.spot) p.spot.by = null; p.spot = null; }
   for (const p of list) {
-    if (jumped) settle(p, car, true);
+    if (jumped) settle(p, car, list, true);
     const dx = p.x - car.x, dz = p.z - car.z, away = Math.hypot(dx, dz);
-    if (!p.here || away > WIDE + 25) { if (Math.random() < 0.2) settle(p, car); continue; }
-    p.age = Math.min(1, p.age + dt); p.gone = clamp(Math.max((6.5 - away) / 3, 1 - p.age * 1.4), 0, 1); // never there to be hit: they are out of the way before you arrive
+    if (!p.here || away > WIDE + 25) { if (Math.random() < dt * 2) settle(p, car, list); continue; }
+    // Never there to be hit: whoever is right in front of the car, or under it, has got out of the way
+    const f = dx * sx + dz * sz, l = Math.abs(dx * sz - dz * sx), safe = Math.max((l - 1.5) / 0.8, f > 0 ? (f - 3.2 - fast * 0.2) / (1 + fast * 0.15) : -f - 3.2);
+    p.age = Math.min(1, p.age + dt); p.gone = clamp(Math.max(1 - safe, (3 - away) * 2, 1 - p.age * 1.4), 0, 1);
+    if (p.zebra) {
+      const z = p.zebra, from = p.dir > 0 ? z.a : z.b, to = p.dir > 0 ? z.b : z.a;
+      if (!p.walk) { p.v = 0; if (mayWalk(z, time) && (p.hold ??= Math.random()) < time % 9) { p.walk = true; p.t = 0; p.hold = null; } continue; }
+      p.v += (Math.max(p.pace * 1.1, z.len / 7.2) - p.v) * Math.min(1, 4 * dt); p.t += (p.v * dt) / z.len; p.step += p.v * dt * 2.9;
+      const t = Math.min(1, p.t), curb = Math.min(t, 1 - t) * z.len; p.x = from.x + (to.x - from.x) * t + z.tx * p.off; p.z = from.z + (to.z - from.z) * t + z.tz * p.off; p.y = curb < 1 ? from.y + (to.y - from.y) * Math.round(t) : z.y; p.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+      if (curb > 0.9) afoot.push(p); if (p.t >= 1) { p.walk = false; p.dir = -p.dir; p.yaw += Math.PI; } // and back again later
+      continue;
+    }
     if (!p.path) continue;
-    const pts = p.path.pts, run = loose && away < 22;
+    const pts = p.path.pts, run = wild && away < 22;
     if (run && !p.ran) { const a = pts[p.k], b = pts[Math.min(p.k + 1, pts.length - 1)]; p.dir = (b.x - a.x) * dx + (b.z - a.z) * dz > 0 ? 1 : -1; }
     p.ran = run; p.v += ((run ? 5 : p.pace) - p.v) * Math.min(1, 4 * dt);
-    let a = pts[p.k], b = pts[p.k + 1]; const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    p.t += (p.v * p.dir * dt) / l; p.step += p.v * dt * 2.9;
+    let a = pts[p.k], b = pts[p.k + 1]; const l2 = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    p.t += (p.v * p.dir * dt) / l2; p.step += p.v * dt * 2.9;
     if (p.t > 1) { if (p.k + 2 < pts.length) { p.k++; p.t -= 1; } else { p.t = 1; p.dir = -1; } } else if (p.t < 0) { if (p.k > 0) { p.k--; p.t += 1; } else { p.t = 0; p.dir = 1; } }
-    a = pts[p.k]; b = pts[p.k + 1]; const tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, yaw = Math.atan2(tx * p.dir, tz * p.dir), jit = p.jit * 0.7;
-    p.x = a.x + (b.x - a.x) * p.t - tz * jit; p.z = a.z + (b.z - a.z) * p.t + tx * jit; p.y = a.y + (b.y - a.y) * p.t;
+    a = pts[p.k]; b = pts[p.k + 1]; const tx = (b.x - a.x) / l2, tz = (b.z - a.z) / l2, yaw = Math.atan2(tx * p.dir, tz * p.dir);
+    let pass = 0; if (away < 60) for (const o of list) if (o !== p && o.here) { const ox = o.x - p.x, oz = o.z - p.z, ahead = (ox * tx + oz * tz) * p.dir, lat = -ox * tz + oz * tx; if (ahead > 0 && ahead < 2.4 && Math.abs(lat) < 0.7) { pass = lat > 0 ? -0.55 : 0.55; break; } } // step round whoever is in the way
+    p.side += (clamp(p.jit * 0.7 + pass, -0.85, 0.85) - p.side) * Math.min(1, 3 * dt);
+    p.x = a.x + (b.x - a.x) * p.t - tz * p.side; p.z = a.z + (b.z - a.z) * p.t + tx * p.side; p.y = a.y + (b.y - a.y) * p.t;
     p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, 6 * dt);
   }
 }
