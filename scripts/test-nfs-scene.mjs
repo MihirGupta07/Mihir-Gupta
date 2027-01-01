@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import * as C from '../src/nfs/city.js';
+import { buildAll, USES } from '../src/nfs/scene/buildings.js';
+import { Kit, empty } from '../src/nfs/scene/kit.js';
+import { structures } from '../src/nfs/structures.js';
+import { WORKS } from '../src/nfs/scene/works.js';
 import { chunk, watch, occlude, stats, STEP } from '../src/nfs/scene/stream.js';
 
 // --- procedural generation: the same seed gives the same city, twice over ---
@@ -28,11 +32,11 @@ const before = P.count * 32;
 console.log(`quantize: ${tris} triangles kept, worst error ${(worst * 1000).toFixed(1)} mm, ${(before / 1024).toFixed(0)} kB to ${(bytes / 1024).toFixed(0)} kB`);
 
 // --- occlusion: nothing it hides may be visible. Rays from the street to points all over each hidden box must hit a building first ---
-const walls = C.solids.filter((b) => b.h > 6 && !['none', 'place', 'crate', 'stack', 'tree'].includes(b.kind));
+const walls = C.solids.filter((b) => b.hides > 6);
 function blocked(e, t) {
   for (const b of walls) {
     const c = Math.cos(b.yaw), s = Math.sin(b.yaw), L = (x, z) => [(x - b.x) * c - (z - b.z) * s, (x - b.x) * s + (z - b.z) * c];
-    const [ax, az] = L(e.x, e.z), [bx, bz] = L(t[0], t[2]), top = b.y + (b.h > 52 ? b.h * (0.45 + b.seed * 0.25) : b.h);
+    const [ax, az] = L(e.x, e.z), [bx, bz] = L(t[0], t[2]), top = b.y + b.hides;
     let lo = 0, hi = 1;
     for (const [p, q, m, n] of [[ax, bx, -b.w / 2, b.w / 2], [az, bz, -b.d / 2, b.d / 2], [e.y, t[1], b.y - 30, top]]) {
       if (Math.abs(q - p) < 1e-9) { if (p < m || p > n) { hi = -1; break; } continue; }
@@ -60,3 +64,41 @@ for (let i = 0; i < views; i++) {
 }
 assert.ok(hidden > views * 10, 'occlusion hides almost nothing');
 console.log(`occlusion: ${(hidden / views).toFixed(0)} of ${boxes.length} cells hidden per view, ${rays} rays all blocked, ${(time / views).toFixed(2)} ms per view`);
+
+// --- buildings: sound geometry, the same every time, and as opaque as the occlusion test believes ---
+const built = buildAll(); let near = 0, far = 0;
+for (const cell of built.cells) for (const lod of ['near', 'far']) for (const m of ['wall', 'front']) {
+  const g = cell[lod][m]; if (lod === 'near') near += g.index.length / 3; else far += g.index.length / 3;
+  for (const k of ['p', 'n', 'uv', 'c']) assert.ok(g[k].every(Number.isFinite), `${k} has a hole in it`);
+  for (let i = 0; i < g.n.length; i += 3) assert.ok(Math.abs(Math.hypot(g.n[i], g.n[i + 1], g.n[i + 2]) - 1) < 0.01, 'a normal without a direction blacks out the screen');
+  for (let i = 0; i < g.uv.length; i++) assert.ok(g.uv[i] >= -2.01 && g.uv[i] < 256, 'uv outside the sheet');
+  const X = (cell.cx + 0.5) * built.size, Z = (cell.cz + 0.5) * built.size;
+  for (let i = 0; i < g.p.length; i += 3) assert.ok(Math.abs(g.p[i] - X) < 200 && Math.abs(g.p[i + 2] - Z) < 200 && Math.abs(g.p[i + 1] - 45) < 200, 'building too far from its cell');
+}
+assert.ok(near < 1.1e6 && far < 1.5e5, `too many triangles: ${near} near, ${far} far`);
+assert.deepEqual(Object.keys(USES).filter((u) => !C.solids.some((b) => b.use === u)), [], 'a kind of building is never built');
+let looks = 0;
+for (const b of walls) if (b.use) {
+  const out = { wall: empty(), front: empty() }, k = new Kit(out, { x: 0, y: b.fy - b.y, z: 0, yaw: 0, seed: b.seed }, false); USES[b.use](k, b, b.y + b.h - b.fy, b.y + b.core - b.fy);
+  const meshes = Object.values(out).map((g) => new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)).setIndex(g.index), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+  for (let i = 0; i < 6; i++) { // straight through the building, near its edges and its top
+    const y = b.fy - b.y + (b.hides - (b.fy - b.y)) * [0.3, 0.6, 0.98][i % 3], side = i < 3, u = (R() < 0.5 ? -1 : 1) * 0.47;
+    const ray = new THREE.Raycaster(new THREE.Vector3(...(side ? [-200, y, u * b.d] : [u * b.w, y, -200])), new THREE.Vector3(...(side ? [1, 0, 0] : [0, 0, 1])));
+    looks++; assert.ok(ray.intersectObjects(meshes).length, `can see through ${b.use} at height ${y.toFixed(1)} of ${b.hides.toFixed(1)}`);
+  }
+}
+console.log(`buildings: ${near} triangles near, ${far} far, ${looks} looks through them all stopped`);
+
+// --- landmarks and bridges: nothing low over a road, and whatever a car could reach at bumper height is solid ---
+let checked = 0; const loose = {}, low = {};
+for (const q of structures) {
+  const out = { wall: empty(), front: empty() }; WORKS[q.t](new Kit(out, { x: q.x, y: q.y, z: q.z, yaw: q.yaw, seed: q.seed }, true), q);
+  for (const { p } of [out.wall, out.front]) for (let i = 0; i < p.length; i += 3) {
+    const [x, y, z] = [p[i], p[i + 1], p[i + 2]]; checked++;
+    for (const h of C.roadsNear(x, z)) if (h.dist < h.road.hw + 0.2 && y > h.y + 0.15 && y < h.y + 5.2) low[q.t] = [x, y - h.y, z].map((v) => +v.toFixed(1));
+    const g = C.ground(x, z, q.y + 1).y; if (q.t === 'pier' || q.t === 'lighthouse' || q.t === 'roofsign' || y < g + 0.3 || y > g + 1.2 || C.waterMask(x, z) > 0.02) continue;
+    if (!C.solidsNear(x, z).some((b) => { const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return Math.abs(dx * c - dz * s) < b.w / 2 + 1.1 && Math.abs(dx * s + dz * c) < b.d / 2 + 1.1; })) loose[q.t] = [x, y - g, z].map((v) => +v.toFixed(1));
+  }
+}
+assert.deepEqual(low, {}, 'something hangs or stands in the road'); assert.deepEqual(loose, {}, 'a car could drive through part of a structure');
+console.log(`structures: ${structures.length} of ${Object.keys(WORKS).length} kinds, ${checked} corners clear of the traffic`);

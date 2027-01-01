@@ -1,5 +1,8 @@
 // All sound is synthesised here: engine, tyres, wind, city, UI and an original radio. No samples, no licensed music.
 import { rig, get } from './store';
+import { soundscape, train } from './life';
+import { FLEET } from './scene/vehicles';
+import { WEATHER } from './weather';
 
 export const STATIONS = [
   { name: 'Overpass 88.1', track: 'Breakbeat', bpm: 132, root: 41.2, // E1
@@ -10,7 +13,7 @@ export const STATIONS = [
     kick: 'x......x..x.....', snare: '....x.......x..x', hat: '..x...x...x...x.', bass: [0, null, null, null, null, null, 0, null, 7, null, null, 5, null, null, 3, null], prog: [0, -4, -2, 3], stab: 'x.........x.....', drive: 3 },
 ];
 
-let ctx, out, sfx, music, wet, noise, eng, loops, voices, timer, step = 0, nextAt = 0, lastGear = 1, lastHit = 0, sirenAt = 40;
+let ctx, out, sfx, amb, spots, around, music, wet, noise, eng, loops, voices, timer, step = 0, nextAt = 0, lastGear = 1, lastHit = 0, sirenAt = 40, lookAt = 0, hoots = 0;
 const ramp = (p, v, t = 0.05) => p.setTargetAtTime(v, ctx.currentTime, t);
 const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
 const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
@@ -22,27 +25,40 @@ function noiseLoop(type, f, q, to = sfx) {
   return { g: g.gain, f: fl.frequency };
 }
 
+// A point in the world that sounds go into. ref: metres at which it is at full strength
+function place(ref, roll, to = amb) {
+  const p = new PannerNode(ctx, { distanceModel: 'inverse', refDistance: ref, rolloffFactor: roll }); p.connect(to);
+  return { p, in: gain(0, p), at(x, y, z) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } };
+}
+
 export function startAudio() { // must be called from a click or key press
   if (ctx) return ctx.resume();
   try { ctx = new AudioContext(); } catch { return; }
   const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
-  out = gain(0.8, comp); sfx = gain(0, out); music = gain(0, out);
+  out = gain(0.8, comp); sfx = gain(0, out); amb = gain(0, out); music = gain(0, out);
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ir = ctx.createBuffer(2, ctx.sampleRate * 1.6, ctx.sampleRate); // tunnel
   for (let c = 0; c < 2; c++) { const b = ir.getChannelData(c); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * (1 - i / b.length) ** 3; }
   const conv = ctx.createConvolver(); conv.buffer = ir; conv.connect(out);
-  const send = gain(0, conv); sfx.connect(send); wet = send.gain;
+  const send = gain(0, conv); sfx.connect(send); amb.connect(send); wet = send.gain;
 
   const g = gain(0, sfx), lp = filter('lowpass', 500, 0.8, g), sh = shaper(5, lp), a = gain(0.5, sh), b = gain(0.45, sh), s = gain(0.3, sh);
   const o = [osc('sawtooth', 50, a), osc('square', 25, b), osc('sawtooth', 51, s)]; o.forEach((n) => n.start());
   eng = { g: g.gain, lp: lp.frequency, o };
-  loops = { tyre: noiseLoop('bandpass', 1300, 5), wind: noiseLoop('lowpass', 500, 0.3), nitro: noiseLoop('highpass', 1800, 0.5), city: noiseLoop('lowpass', 170, 0.4), dirt: noiseLoop('lowpass', 260, 0.7) };
+  loops = { tyre: noiseLoop('bandpass', 1300, 5), wind: noiseLoop('lowpass', 500, 0.3), nitro: noiseLoop('highpass', 1800, 0.5), city: noiseLoop('lowpass', 170, 0.4, amb), breeze: noiseLoop('bandpass', 420, 0.5, amb), rain: noiseLoop('highpass', 2600, 0.3, amb), tube: noiseLoop('bandpass', 92, 2.5, amb), dirt: noiseLoop('lowpass', 260, 0.7) };
   const sq = gain(0, sfx), so = osc('triangle', 760, sq); so.start(); loops.squeal = { g: sq.gain, f: so.frequency };
+  // ---------- things that sound from where they are ----------
+  const hum = (f, type, cut, v, to) => osc(type, f, filter('lowpass', cut, 0.5, gain(v, to))).start();
+  spots = { highway: place(38, 1.1), works: place(13, 1.3), site: place(14, 1.4), train: place(18, 1.2), crossing: place(9, 1.5), heli: place(46, 1) };
+  const hiss = (to, type, f, q, v) => { noiseLoop(type, f, q, to).g.value = v; };
+  hiss(spots.highway.in, 'lowpass', 300, 0.3, 0.5); hiss(spots.highway.in, 'bandpass', 900, 0.6, 0.12); // tyres on the Interstate
+  hum(55, 'sawtooth', 170, 0.16, spots.works.in); hum(110.6, 'triangle', 300, 0.1, spots.works.in); hiss(spots.works.in, 'bandpass', 480, 0.8, 0.1); // motors and extractor fans
+  hiss(spots.train.in, 'lowpass', 190, 0.6, 1); hiss(spots.train.in, 'bandpass', 1100, 0.9, 0.12); hum(41, 'sawtooth', 210, 0.2, spots.train.in);
+  const blades = gain(0.5, spots.heli.in), beat = osc('sawtooth', 15.5, gain(0.5, blades.gain)); beat.start(); hiss(blades, 'lowpass', 520, 0.5, 1); hum(92, 'sawtooth', 320, 0.06, spots.heli.in);
   voices = [0, 1, 2].map(() => { // the three nearest traffic vehicles
-    const p = new PannerNode(ctx, { distanceModel: 'inverse', refDistance: 5, rolloffFactor: 1.6 }); p.connect(sfx);
-    const l = filter('lowpass', 420, 0.5, gain(0.3, p)), v = osc('sawtooth', 70, l); v.start();
-    return { p, v };
+    const p = place(5, 1.6, sfx), l = filter('lowpass', 420, 0.5, gain(0.3, p.in)), v = osc('sawtooth', 70, l), road = noiseLoop('lowpass', 700, 0.4, p.in); v.start(); p.in.gain.value = 1;
+    return { ...p, v, l, road };
   });
   timer = setInterval(schedule, 40);
   document.addEventListener('visibilitychange', () => (document.hidden ? ctx.suspend() : ctx.resume()));
@@ -60,7 +76,7 @@ export function updateAudio(dt) {
   const slip = c.grounded && c.paved ? Math.min(1, Math.max(0, c.slip - 0.16) * 2.6) * Math.min(1, sp / 12) : 0, lock = c.grounded && c.braking && sp > 12 ? 0.22 : 0, t = Math.max(slip, lock);
   ramp(loops.tyre.g, t * 0.34); ramp(loops.squeal.g, t * 0.05); loops.squeal.f.setTargetAtTime(640 + sp * 7 + Math.random() * 40, ctx.currentTime, 0.04);
   ramp(loops.wind.g, (sp / 70) ** 2 * 0.4); ramp(loops.wind.f, 300 + sp * 14); ramp(loops.nitro.g, c.boosting ? 0.17 : 0, 0.07);
-  ramp(loops.city.g, 0.16); ramp(loops.dirt.g, c.grounded && !c.paved ? Math.min(1, sp / 18) * 0.5 : 0);
+  ramp(loops.dirt.g, c.grounded && !c.paved ? Math.min(1, sp / 18) * 0.5 : 0);
   if (c.gear > lastGear && lastGear > 0 && on) burst(2400, 0.09, 0.12, 'bandpass');
   lastGear = c.gear;
   if (c.hit > 2.5 && c.hit > lastHit + 1.5) crash(Math.min(1, c.hit / 22));
@@ -68,13 +84,37 @@ export function updateAudio(dt) {
   if (c.landed > 11.5 || (c.landed > 3 && !rig.wasLanded)) burst(130, 0.3, 0.2, 'lowpass');
   rig.wasLanded = c.landed > 0;
   const L = ctx.listener;
-  if (L.positionX) { L.positionX.value = c.x; L.positionZ.value = c.z; L.forwardX.value = Math.sin(c.yaw); L.forwardZ.value = Math.cos(c.yaw); }
+  if (L.positionX) { L.positionX.value = c.x; L.positionY.value = c.y; L.positionZ.value = c.z; L.forwardX.value = Math.sin(c.yaw); L.forwardZ.value = Math.cos(c.yaw); }
   if (rig.traffic) {
-    const near = rig.traffic.map((v) => [v, (v.x - c.x) ** 2 + (v.z - c.z) ** 2]).sort((p, q) => p[1] - q[1]);
-    voices.forEach((v, i) => { const n = near[i]?.[0]; if (!n) return; v.p.positionX.value = n.x; v.p.positionZ.value = n.z; v.v.frequency.setTargetAtTime(48 + n.v * 3.4 + i * 5, ctx.currentTime, 0.1); });
+    const near = rig.traffic.map((v) => [v, (v.x - c.x) ** 2 + (v.z - c.z) ** 2]).sort((p, q) => p[1] - q[1]), now = ctx.currentTime;
+    voices.forEach((v, i) => {
+      const [n, d2] = near[i] ?? []; if (!n) return;
+      const big = FLEET[n.kind].mass > 2.5, d = Math.sqrt(d2) || 1, away = ((Math.sin(n.yaw) * n.v - c.vx) * (n.x - c.x) + (Math.cos(n.yaw) * n.v - c.vz) * (n.z - c.z)) / d; // how fast the gap opens
+      v.at(n.x, n.y, n.z); v.v.frequency.setTargetAtTime(((big ? 30 : 48) + n.v * (big ? 2 : 3.4) + i * 4) * (1 - Math.max(-60, Math.min(60, away)) / 340), now, 0.1);
+      ramp(v.l.frequency, big ? 300 : 420, 0.3); ramp(v.road.g, Math.min(0.5, n.v * 0.022), 0.15);
+    });
+    for (const v of rig.traffic) if (v.honk) { v.honk = false; if (on && Math.hypot(v.x - c.x, v.z - c.z) < 90) horn(v); }
   }
-  if (on && (sirenAt -= dt) < 0) { sirenAt = 70 + Math.random() * 80; siren(); }
+  surroundings(dt, c, on, mode, settings);
 }
+// Beds that come from everywhere, points that come from somewhere, and the odd noise from either
+function surroundings(dt, c, on, mode, settings) {
+  ramp(amb.gain, settings.city * (on ? 1 : mode === 'menu' ? 0.6 : 0.12), 0.2);
+  if ((lookAt -= dt) < 0 || !around) { lookAt = 0.25; around = soundscape(c, rig.tunnel); }
+  const a = around, t = ctx.currentTime, life = settings.life, wet = (WEATHER[settings.weather] ?? WEATHER.sun).rain, { highway, works, site, crossing, train: loco, heli: chopper } = a;
+  ramp(loops.city.g, 0.3 * a.city, 0.4); ramp(loops.breeze.g, 0.09 * a.wind * (1 + 0.6 * Math.sin(t * 0.37) + 0.35 * Math.sin(t * 1.13)), 0.5); ramp(loops.breeze.f, 380 + 130 * Math.sin(t * 0.29), 0.6);
+  ramp(loops.rain.g, 0.05 * wet * a.open, 0.4); ramp(loops.tube.g, 0.75 * a.tunnel, 0.3);
+  for (const [k, q, v] of [['highway', highway, 0.75 * a.open], ['works', works, 0.8 * a.open], ['site', site, a.open], ['crossing', crossing, life ? 1 : 0], ['train', loco, life ? (0.12 + train.v / 15) * a.open : 0], ['heli', chopper, life && chopper ? a.open : 0]]) { if (q) spots[k].at(q.x, q.y ?? c.y, q.z); ramp(spots[k].in.gain, q ? v : 0, 0.25); }
+  if (!on) return;
+  if (life && train.hoots !== hoots) { hoots = train.hoots; [0, 1.1, 2.2].forEach((d, i) => [311, 370, 440].forEach((f) => tone('sawtooth', f, f * 0.985, 0.13, i === 2 ? 1.9 : 0.8, spots.train.in, t + d))); } // the driver sounds the horn
+  const chance = (every) => Math.random() < dt / every;
+  if (life && crossing && Math.floor(t * 2.2) !== Math.floor((t - dt) * 2.2)) tone('triangle', 1040, 1010, 0.4, 0.32, spots.crossing.in); // the bell
+  if (chance(5)) { const f = 300 + Math.random() * 500; tone('triangle', f, f * 0.96, 0.3, 0.5, spots.works.in); burst(1500, 0.25, 0.12, 'bandpass', spots.works.in); } // something dropped in a yard
+  if (chance(3)) for (let i = 0, n = 1 + Math.random() * 4; i < n; i++) { tone('square', 820, 790, 0.09, 0.07, spots.site.in, t + i * 0.34); burst(2200, 0.3, 0.05, 'bandpass', spots.site.in, t + i * 0.34); } // hammering
+  if (chance(16)) for (let i = 0; i < 6; i++) tone('square', 1180, 1180, 0.06, 0.28, spots.site.in, t + i * 0.7); // something reversing
+  if ((sirenAt -= dt) < 0) { sirenAt = 70 + Math.random() * 80; siren(c); }
+}
+function horn(v) { const q = place(9, 1.5, sfx), big = FLEET[v.kind].mass > 2.5, t = ctx.currentTime; q.in.gain.value = 1; q.at(v.x, v.y, v.z); for (const [at, len] of Math.random() < 0.5 ? [[0, 0.5]] : [[0, 0.16], [0.26, 0.4]]) for (const f of big ? [185, 233] : [392, 494]) tone('sawtooth', f, f, 0.1, len, q.in, t + at); setTimeout(() => q.p.disconnect(), 1500); }
 
 function burst(f, vol, len, type, to = sfx, at = ctx.currentTime) {
   const g = gain(0, to), s = ctx.createBufferSource(); s.buffer = noise; s.connect(filter(type, f, 0.8, g));
@@ -85,7 +125,12 @@ function tone(type, f0, f1, vol, len, to = sfx, at = ctx.currentTime) {
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, at + len); o.start(at); o.stop(at + len + 0.02);
 }
 const crash = (k) => { burst(700, 0.55 * k, 0.28, 'lowpass'); burst(3400, 0.2 * k, 0.4, 'bandpass'); tone('sine', 120, 38, 0.6 * k, 0.22); };
-function siren() { const t = ctx.currentTime, g = gain(0, sfx), o = osc('triangle', 600, g); for (let i = 0; i < 6; i++) { o.frequency.setValueAtTime(560, t + i); o.frequency.linearRampToValueAtTime(980, t + i + 0.5); o.frequency.linearRampToValueAtTime(560, t + i + 1); } g.gain.linearRampToValueAtTime(0.022, t + 2); g.gain.linearRampToValueAtTime(0, t + 6); o.start(t); o.stop(t + 6); }
+function siren(c) { // a few streets away, going somewhere else
+  const t = ctx.currentTime, q = place(70, 1), a = Math.random() * 6.28, b = a + (Math.random() < 0.5 ? 1.2 : -1.2), P = (k, r) => [c.x + Math.sin(k) * r, c.z + Math.cos(k) * r], [x0, z0] = P(a, 210), [x1, z1] = P(b, 330), o = osc('triangle', 600, filter('lowpass', 1500, 0.4, q.in));
+  q.at(x0, c.y, z0); q.p.positionX.linearRampToValueAtTime(x1, t + 11); q.p.positionZ.linearRampToValueAtTime(z1, t + 11);
+  for (let i = 0; i < 11; i++) { o.frequency.setValueAtTime(560, t + i); o.frequency.linearRampToValueAtTime(980, t + i + 0.5); o.frequency.linearRampToValueAtTime(560, t + i + 1); }
+  q.in.gain.linearRampToValueAtTime(0.13, t + 2); q.in.gain.setValueAtTime(0.13, t + 8); q.in.gain.linearRampToValueAtTime(0, t + 11); o.start(t); o.stop(t + 11); o.onended = () => q.p.disconnect();
+}
 const ui = () => ctx?.state === 'running' && gain(get().settings.sfx * 0.7, out);
 export function click() { const u = ui(); if (u) { tone('square', 520, 340, 0.05, 0.05, u); burst(3000, 0.05, 0.03, 'highpass', u); } }
 export function confirm() { const u = ui(); if (u) { tone('square', 330, 330, 0.06, 0.08, u); tone('square', 495, 495, 0.06, 0.16, u, ctx.currentTime + 0.07); } }

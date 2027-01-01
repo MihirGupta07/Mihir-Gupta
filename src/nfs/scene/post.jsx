@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Effect, EffectAttribute } from 'postprocessing';
 import { WATER_Y } from '../city';
 import { rig } from '../store';
+import { brief } from './stream';
 import { SUN, U, sunRef } from './shading';
 
 // ---------- planar reflection ----------
@@ -45,10 +46,10 @@ export function Mirrors() {
     if (sea) sea.visible = false;
     const y = c.y + 0.02, road = camera.position.y > y + 0.1;
     // the sun's shadow map is drawn once a frame, by whichever pass comes first
-    rig.lite?.(true);
+    rig.lite?.(true); const whole = brief();
     if (road) mirror(gl, scene, camera, m.cam, m.road, y, U.uReflMat.value, true);
     if (coast) mirror(gl, scene, camera, m.cam, m.sea, WATER_Y, U.uSeaMat.value, !road);
-    rig.lite?.(false);
+    rig.lite?.(false); whole();
     gl.shadowMap.autoUpdate = !road && !coast;
     if (sea) sea.visible = true;
     if (road) { U.uRefl.value = m.road.texture; U.uReflY.value = y; U.uReflOn.value = 1; }
@@ -57,10 +58,28 @@ export function Mirrors() {
   return null;
 }
 
+// ---------- grade ----------
+// The look of the whole game, in one place: muted colour, blue-grey shadows, warm highlights, blacks that never quite close.
+// High runs it as an effect after tone mapping; low has no effects, so there it is folded into three's own tone mapping.
+const GRADE = `
+  vec3 rockport(vec3 c){
+    c = sqrt(clamp(c, 0., 1.)); float l = dot(c, vec3(.3, .59, .11));
+    float strong = smoothstep(.16, .5, max(c.r - max(c.g, c.b), c.b - max(c.r, c.g))); // signals, tail lights and the car keep their colour
+    c = mix(vec3(l), c, mix(.7, .95, strong));
+    c = mix(c, c * c * (3. - 2. * c), .34);
+    c *= mix(vec3(.87, .98, 1.11), vec3(1.045, 1., .925), smoothstep(.1, .7, l));
+    c = c * .965 + vec3(.012, .016, .022);
+    return c * c;
+  }`;
+class GradeEffect extends Effect { constructor() { super('GradeEffect', `${GRADE}\nvoid mainImage(const in vec4 i, const in vec2 uv, out vec4 o){ o = vec4(rockport(i.rgb), i.a); }`); } }
+export const Grade = forwardRef(function Grade(_, ref) { const e = useMemo(() => new GradeEffect(), []); return <primitive ref={ref} object={e} dispose={null} />; });
+const PARS = THREE.ShaderChunk.tonemapping_pars_fragment;
+if (!PARS.includes('rockport')) THREE.ShaderChunk.tonemapping_pars_fragment = PARS.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return rockport(ACESFilmicToneMapping(color)); }`);
+
 // ---------- volumetric fog ----------
 // Marches each pixel's view ray through low-lying haze and asks the sun's shadow map what is lit.
 const FOG = `
-  uniform highp sampler2D uShadow; uniform mat4 uShadowMat, uInv; uniform vec3 uEye, uSunDir; uniform float uT, uFloor, uHas;
+  uniform highp sampler2D uShadow; uniform mat4 uShadowMat, uInv; uniform vec3 uEye, uSunDir, uAir; uniform float uT, uFloor, uHas, uMist, uShaft;
   float h21(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
   float lit(vec3 p){
@@ -76,9 +95,9 @@ const FOG = `
     float T = 1., stepLen = far / float(STEPS); vec3 sum = vec3(0.);
     for (int i = 0; i < STEPS; i++) {
       vec3 p = uEye + ray * stepLen * (float(i) + jitter);
-      float d = .0036 * exp(-max(p.y - uFloor, 0.) * .085) * (.35 + 1.3 * vn(p.xz * .045 + vec2(uT * .12, p.y * .06)));
+      float d = .0032 * uMist * exp(-max(p.y - uFloor, 0.) * .085) * (.35 + 1.3 * vn(p.xz * .045 + vec2(uT * .12, p.y * .06)));
       float a = 1. - exp(-d * stepLen);
-      sum += T * a * (vec3(1.5, 1.02, .55) * phase * 3.4 * lit(p) + vec3(.16, .15, .13));
+      sum += T * a * (vec3(1.45, 1.05, .64) * phase * 2.7 * uShaft * lit(p) + uAir);
       T *= 1. - a;
     }
     outputColor = vec4(inputColor.rgb * T + sum, inputColor.a);
@@ -88,16 +107,17 @@ class VolumetricEffect extends Effect {
     const u = (v) => new THREE.Uniform(v);
     super('VolumetricEffect', FOG, {
       attributes: EffectAttribute.DEPTH, defines: new Map([['STEPS', '18']]),
-      uniforms: new Map([['uShadow', u(null)], ['uShadowMat', u(new THREE.Matrix4())], ['uInv', u(new THREE.Matrix4())], ['uEye', u(new THREE.Vector3())], ['uSunDir', u(SUN)], ['uT', u(0)], ['uFloor', u(0)], ['uHas', u(0)]]),
+      uniforms: new Map([['uShadow', u(null)], ['uShadowMat', u(new THREE.Matrix4())], ['uInv', u(new THREE.Matrix4())], ['uEye', u(new THREE.Vector3())], ['uSunDir', u(SUN)], ['uT', u(0)], ['uFloor', u(0)], ['uHas', u(0)], ['uAir', u(new THREE.Color())], ['uMist', u(1)], ['uShaft', u(1)]]),
     });
     this.view = camera;
   }
   update() {
-    const g = this.uniforms, l = sunRef.light, map = l?.shadow?.map?.texture ?? null;
+    const g = this.uniforms, l = sunRef.light, map = (l?.castShadow && l.shadow.map?.texture) || null;
     g.get('uShadow').value = map; g.get('uHas').value = map ? 1 : 0;
     if (map) g.get('uShadowMat').value.copy(l.shadow.matrix);
     g.get('uInv').value.copy(this.view.matrixWorld).multiply(this.view.projectionMatrixInverse);
     g.get('uEye').value.setFromMatrixPosition(this.view.matrixWorld);
+    g.get('uMist').value = U.uMist.value; g.get('uShaft').value = U.uShaft.value; g.get('uAir').value.copy(U.uHazeCool.value).multiplyScalar(rig.tunnel ? 0.12 : 0.55);
     g.get('uT').value = U.uTime.value; g.get('uFloor').value = rig.car.y;
   }
 }

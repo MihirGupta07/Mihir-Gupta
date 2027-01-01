@@ -44,9 +44,9 @@ export function chunk(src, size = 160) {
 // how high the nearer buildings reach. Anything wholly below that skyline, and further away, cannot be seen.
 // A building always counts for slightly less than it covers, so a mistake shows too much and never too little.
 const BINS = 720, TAU = Math.PI * 2, PER = BINS / TAU, line = new Float32Array(BINS), REACH = 330;
-const blocks = solids.filter((b) => b.h > 6 && !['none', 'place', 'crate', 'stack', 'tree'].includes(b.kind)).map((b) => {
-  const c = Math.cos(b.yaw), s = Math.sin(b.yaw), tall = b.h > 52; // towers step in part way up
-  return { x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2, top: b.y + (tall ? b.h * (0.45 + b.seed * 0.25) : b.h), c: [[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([p, q]) => { const x = p * b.w / 2, z = q * b.d / 2; return [b.x + x * c + z * s, b.z - x * s + z * c]; }), far: 0, tan: 0, a: 0, b: 0 };
+const blocks = solids.filter((b) => b.hides > 6).map((b) => {
+  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  return { x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2, top: b.y + b.hides, c: [[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([p, q]) => { const x = p * b.w / 2, z = q * b.d / 2; return [b.x + x * c + z * s, b.z - x * s + z * c]; }), far: 0, tan: 0, a: 0, b: 0 };
 });
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 const span = { mid: 0, lo: 0, hi: 0, far: 0 };
@@ -55,10 +55,16 @@ function spread(xs, x, z, ex, ez) { // the angles a footprint covers, measured f
   for (let i = 0; i < 8; i += 2) { const dx = xs[i] - ex, dz = xs[i + 1] - ez, a = wrap(Math.atan2(dx, dz) - span.mid); span.lo = Math.min(span.lo, a); span.hi = Math.max(span.hi, a); span.far = Math.max(span.far, Math.hypot(dx, dz)); }
 }
 const near = [], things = new Set(), order = [];
-export function watch(object, box, casts) { // returns the function that stops watching
-  const t = { object, box, casts, d: 0, xs: [box.min.x, box.min.z, box.max.x, box.min.z, box.max.x, box.max.z, box.min.x, box.max.z] };
+export function watch(object, box, casts, reach = Infinity, from = 0) { // drawn only between from and reach metres away. Returns the function that stops watching
+  const t = { object, box, casts, reach, from, d: 0, xs: [box.min.x, box.min.z, box.max.x, box.min.z, box.max.x, box.max.z, box.min.x, box.max.z] };
   things.add(t); order.push(t);
   return () => { things.delete(t); order.splice(order.indexOf(t), 1); };
+}
+// For a mirror pass: leaves out what is far off and low, where haze and ripples would lose it anyway. Returns the function that puts it back
+export function brief(far = 320, tall = 42) {
+  const off = order.filter((t) => t.d > far && t.object.visible && t.box.max.y < tall);
+  for (const t of off) t.object.visible = false;
+  return () => { for (const t of off) t.object.visible = true; };
 }
 export const stats = { hidden: 0, watched: 0 };
 export function occlude(eye, shadowView) {
@@ -82,6 +88,7 @@ export function occlude(eye, shadowView) {
       for (let k = Math.floor((span.mid + span.lo) * PER), e = Math.ceil((span.mid + span.hi) * PER); k <= e; k++) if (line[((k % BINS) + BINS) % BINS] < tan) { hidden = false; break; }
       if (hidden && shadowView && t.casts && shadowView.intersectsBox(t.box)) hidden = false; // out of sight, but its shadow may not be
     }
+    hidden ||= t.d > t.reach || t.d <= t.from && t.from > 0;
     t.object.visible = !hidden; stats.hidden += hidden;
   }
 }

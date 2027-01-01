@@ -1,40 +1,40 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { SoftShadows } from '@react-three/drei';
-import { EffectComposer, Bloom, Vignette, HueSaturation, BrightnessContrast, ToneMapping, SMAA, N8AO } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, ToneMapping, SMAA, N8AO } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Ground, Buildings, Places, Trees, Lamps, Signals, Setpieces, compose } from './City';
+import { Ground, Buildings, Places, Trees, Lamps, Signals, Setpieces } from './City';
+import { Traffic } from './Traffic';
+import { Life } from './Life';
 import { HeroCar } from './Gtr';
-import { Builder } from './build';
-import { SUN, U, surface, sunRef } from './shading';
-import { Mirrors, VolumetricFog } from './post';
+import { SUN, U, NOISE, HAZE, sunRef } from './shading';
+import { Mirrors, VolumetricFog, Grade } from './post';
+import { WEATHER } from '../weather';
 import { occlude, stats } from './stream';
-import { PLACES, DISCOVER_R, INTERACT_R, districtAt, roadsNear, solidsNear, ground, lamps } from '../city';
+import { PLACES, DISCOVER_R, INTERACT_R, districtAt, roadsNear, solidsNear, ground, ceiling, lamps } from '../city';
+import { softNear, KINDS as PROP_KINDS } from '../dressing';
 import { stepCar, resetCar, inWater } from '../physics';
-import { makeTraffic, stepTraffic, KINDS } from '../traffic';
+import { stepTraffic } from '../traffic';
+import { stepTrain, hitTrain, crossings } from '../life';
 import { rig, get, set, useGame, discover, toast, save, setWaypoint } from '../store';
 import { updateAudio, chime } from '../audio';
 
-const HAZE = '#cdb387';
 const damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// Hazy late-afternoon sky, brightest around the sun
+// The sky, lit and clouded by the weather. Its horizon is the haze that everything else fades into.
 const skyMat = () => new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, haze: { value: new THREE.Color(HAZE) } },
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...U, sun: { value: SUN } },
   vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-  fragmentShader: `varying vec3 d; uniform vec3 sun, haze;
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-    float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<5;i++){ s += a*n(p); p = p*2.1 + 3.7; a *= .5; } return s; }
+  fragmentShader: `varying vec3 d; uniform vec3 sun, uSky, uCloudLo, uCloudHi; uniform float uCloud, uDisc, uTime; ${NOISE} ${HAZE}
     void main(){
       vec3 v = normalize(d); float y = max(v.y, 0.), s = max(dot(v, sun), 0.);
-      vec3 c = mix(haze * 1.12, vec3(.36, .45, .5), smoothstep(0., .55, y));
-      vec2 q = v.xz / (y + .16) * vec2(1.1, 1.7);
-      float k = smoothstep(.46, .78, fbm(q + 4.)) * smoothstep(.02, .22, y);
-      c = mix(c, mix(vec3(.62, .54, .44), vec3(1.35, 1.12, .8), .35 + .65 * pow(s, 2.)), k * .75);
-      c += vec3(1., .72, .36) * (pow(s, 6.) * .32 + pow(s, 60.) * .7 + smoothstep(.9992, .9997, s) * 14.);
+      vec3 c = mix(hazeAt(v), uSky, smoothstep(0., .5, y));
+      vec2 q = v.xz / (y + .16) * vec2(1.1, 1.7) + uTime * .004;
+      float n = fbm(q + 4.), k = smoothstep(.72 - uCloud * .6, .98 - uCloud * .5, n + .12) * smoothstep(.0, .2, y);
+      c = mix(c, mix(uCloudLo, uCloudHi, clamp(.15 + .9 * fbm(q * 2.3 + 11.) + uDisc * pow(s, 3.) * .5 - y * .25, 0., 1.)), k * .85);
+      c += vec3(1., .74, .42) * uDisc * (pow(s, 7.) * .22 + pow(s, 70.) * .6 + smoothstep(.9992, .9997, s) * 12.);
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -45,21 +45,49 @@ function Sky() {
   return <mesh material={m} frustumCulled={false} renderOrder={-1}><sphereGeometry args={[10, 32, 20]} /></mesh>;
 }
 
-// What glossy things reflect: the sky over a patch of warm ground, captured once
-function Reflections() {
+// Hands the chosen weather to the shaders, and captures its sky over a patch of ground for glossy things to reflect
+function Weather({ w }) {
   const { gl, scene } = useThree();
-  useEffect(() => {
-    const world = new THREE.Scene(), sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), skyMat()), floor = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2).translate(0, -2, 0), new THREE.MeshBasicMaterial({ color: '#8a7a60' }));
+  useLayoutEffect(() => {
+    U.uHazeCool.value.set(w.haze[0]); U.uHazeWarm.value.set(w.haze[1]); U.uSky.value.set(w.sky); U.uCloudLo.value.set(w.cloud[1]); U.uCloudHi.value.set(w.cloud[2]);
+    for (const [u, v] of [['uCloud', w.cloud[0]], ['uDisc', w.disc], ['uMist', w.mist], ['uShaft', w.shaft], ['uLamp', w.lamp], ['uGlow', w.glow], ['uPuddle', w.puddle], ['uDamp', w.damp], ['uRain', w.rain]]) U[u].value = v;
+    const world = new THREE.Scene(), sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), skyMat()), floor = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2).translate(0, -2, 0), new THREE.MeshBasicMaterial({ color: w.hemi[1] }));
     sky.frustumCulled = false; sky.renderOrder = -1; world.add(sky, floor);
     const maker = new THREE.PMREMGenerator(gl), map = maker.fromScene(world, 0, 0.1, 200);
-    scene.environment = map.texture;
+    scene.environment = map.texture; scene.environmentIntensity = w.env;
     maker.dispose(); for (const m of [sky, floor]) { m.geometry.dispose(); m.material.dispose(); }
     return () => { scene.environment = null; map.dispose(); };
-  }, [gl, scene]);
+  }, [gl, scene, w]);
   return null;
 }
 
-function Sun({ shadows }) {
+// Light rain: streaks in a box that travels with the camera, moved entirely on the graphics card
+const DROPS = 1500, BOX = [28, 13, 28];
+function Rain({ count }) {
+  const ref = useRef(), t = useRef({ cover: 0, open: 1, last: new THREE.Vector3() });
+  const g = useMemo(() => {
+    const p = [], end = []; for (let i = 0; i < count; i++) { const v = BOX.map((s) => Math.random() * s); p.push(...v, ...v); end.push(0, 1); }
+    const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('end', new THREE.Float32BufferAttribute(end, 1));
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, eye: { value: new THREE.Vector3() }, go: { value: new THREE.Vector3() }, open: { value: 1 } },
+      vertexShader: `attribute float end; uniform float uTime; uniform vec3 eye, go; varying float a; const vec3 B = vec3(${BOX.map((v) => v.toFixed(1)).join(', ')});
+        void main(){ vec3 fall = vec3(1.4, -14., .9), p = mod(position + fall * uTime - eye, B) - B * .5 + eye; a = smoothstep(.5, .25, length((p - eye).xz) / B.x) * smoothstep(1., 3., length(p - eye)) * (1. - end * .8);
+        p -= end * (fall - go) * .03; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+      fragmentShader: 'uniform float open; varying float a; void main(){ gl_FragColor = vec4(.5, .56, .62, a * open * .42); }',
+    });
+    return { o, m };
+  }, [count]);
+  useEffect(() => () => { g.o.dispose(); g.m.dispose(); }, [g]);
+  useFrame(({ camera }, dt) => {
+    const k = t.current, e = camera.position, u = g.m.uniforms;
+    if ((k.cover += dt) > 0.15) { k.cover = 0; k.dry = rig.tunnel || ceiling(e.x, e.z, e.y) < 1e3 || roadsNear(e.x, e.z).some((h) => h.dist < h.road.hw && h.y > e.y + 1); } // under a roof or a bridge
+    k.open = damp(k.open, k.dry ? 0 : 1, 7, dt); u.open.value = k.open; ref.current.visible = k.open > 0.02;
+    u.go.value.copy(e).sub(k.last).divideScalar(Math.max(dt, 0.004)).clampLength(0, 45); u.eye.value.copy(e); k.last.copy(e);
+  });
+  return <lineSegments ref={ref} geometry={g.o} material={g.m} frustumCulled={false} renderOrder={5} />;
+}
+
+function Sun({ shadows, w }) {
   const ref = useRef(), { scene } = useThree();
   useEffect(() => { const l = ref.current; sunRef.light = l; scene.add(l.target); return () => { sunRef.light = null; scene.remove(l.target); }; }, [scene]);
   useFrame(() => {
@@ -68,60 +96,11 @@ function Sun({ shadows }) {
   });
   return (
     <>
-      <directionalLight ref={ref} color="#ffd9a0" intensity={4.2} castShadow={shadows} shadow-mapSize={[3072, 3072]} shadow-bias={-0.0004} shadow-normalBias={0.06}
+      <directionalLight ref={ref} color={w.sun[0]} intensity={w.sun[1]} castShadow={shadows} shadow-mapSize={[3072, 3072]} shadow-bias={-0.0004} shadow-normalBias={0.06}
         shadow-camera-left={-85} shadow-camera-right={85} shadow-camera-top={85} shadow-camera-bottom={-85} shadow-camera-near={10} shadow-camera-far={420} />
-      <hemisphereLight args={['#c9d0d4', '#94794f', 2]} />
+      <hemisphereLight color={w.hemi[0]} groundColor={w.hemi[1]} intensity={w.hemi[2]} />
     </>
   );
-}
-
-// ---------- traffic ----------
-const PAINT = ['#a33b2a', '#d9d4c6', '#39485a', '#7d8288', '#29292b', '#6c7a52', '#b98f3a', '#8fa3b0'].map((c) => new THREE.Color(c));
-function vehicleGeo(kind) {
-  const b = new Builder(), dark = [0.05, 0.05, 0.06], w = [1, 1, 1];
-  const S = { sedan: [1.8, 4.5, 0.62, 0.85, -0.25, 2.3, 1.4], taxi: [1.8, 4.6, 0.62, 0.85, -0.25, 2.4, 1.45], hatch: [1.72, 3.9, 0.66, 0.9, -0.5, 2.4, 1.45], van: [2, 5.1, 0.8, 1.15, -0.45, 3.9, 2.25] }[kind];
-  const [W, L, , belt, cz, cl, top] = S;
-  // lower body with sloped ends
-  const P = (x, y, z) => [x, y, z], h = L / 2, q = 0.16;
-  for (const [y0, y1, a0, a1, w0, w1, col] of [[0.28, 0.6, h - 0.06, h, W / 2 - 0.05, W / 2, w], [0.6, belt, h, h - q, W / 2, W / 2 - 0.06, w]]) {
-    b.quad(P(-w0, y0, a0), P(w0, y0, a0), P(w1, y1, a1), P(-w1, y1, a1), undefined, col); b.quad(P(w0, y0, -a0), P(-w0, y0, -a0), P(-w1, y1, -a1), P(w1, y1, -a1), undefined, col);
-    b.quad(P(w0, y0, a0), P(w0, y0, -a0), P(w1, y1, -a1), P(w1, y1, a1), undefined, col); b.quad(P(-w0, y0, -a0), P(-w0, y0, a0), P(-w1, y1, a1), P(-w1, y1, -a1), undefined, col);
-  }
-  const T = W / 2 - 0.06; b.quad(P(-T, belt, h - q), P(T, belt, h - q), P(T, belt, -h + q), P(-T, belt, -h + q), undefined, w);
-  const f0 = cz + cl / 2, r0 = cz - cl / 2, f1 = f0 - (kind === 'van' ? 0.5 : 0.75), r1 = r0 + (kind === 'van' ? 0.05 : 0.45), t = W / 2 - 0.24;
-  b.quad(P(-T, belt, f0), P(T, belt, f0), P(t, top, f1), P(-t, top, f1), undefined, dark); b.quad(P(T, belt, r0), P(-T, belt, r0), P(-t, top, r1), P(t, top, r1), undefined, dark);
-  b.quad(P(T, belt, f0), P(T, belt, r0), P(t, top, r1), P(t, top, f1), undefined, dark); b.quad(P(-T, belt, r0), P(-T, belt, f0), P(-t, top, f1), P(-t, top, r1), undefined, dark);
-  b.quad(P(-t, top, f1), P(t, top, f1), P(t, top, r1), P(-t, top, r1), undefined, w);
-  if (kind === 'taxi') b.box({ x: 0, y: top, z: cz, w: 0.7, d: 0.25, h: 0.2 }, { col: [1.4, 1.4, 1.2] });
-  for (const s of [-1, 1]) for (const z of [L * 0.31, -L * 0.31]) for (let i = 0; i < 10; i++) { // wheels: decagons standing slightly proud
-    const a = (i / 10) * 6.2832, c = ((i + 1) / 10) * 6.2832, x = s * (W / 2 + 0.03), R = 0.34, A = [x, 0.34 + Math.sin(a) * R, z + Math.cos(a) * R], C = [x, 0.34 + Math.sin(c) * R, z + Math.cos(c) * R], m = [x, 0.34, z], uv = [0, 0, 1, 0, 1, 1];
-    s < 0 ? b.tri(m, A, C, uv, dark) : b.tri(m, C, A, uv, dark);
-    const A2 = [x - s * 0.24, A[1], A[2]], C2 = [x - s * 0.24, C[1], C[2]];
-    s < 0 ? b.quad(A, A2, C2, C, undefined, dark) : b.quad(A2, A, C, C2, undefined, dark);
-  }
-  const l = new Builder();
-  for (const s of [-1, 1]) { l.box({ x: s * W * 0.36, y: 0.62, z: h - 0.05, w: 0.32, d: 0.1, h: 0.13 }, { col: [6, 5.2, 4] }); l.box({ x: s * W * 0.37, y: 0.64, z: -h + 0.05, w: 0.3, d: 0.1, h: 0.13 }, { col: [1.1, 0.03, 0.02] }); }
-  return [b.geo(), l.geo()];
-}
-function Traffic({ count }) {
-  const refs = useRef({}), geos = useMemo(() => Object.fromEntries(KINDS.map((k) => [k, vehicleGeo(k)])), []);
-  const body = useMemo(() => surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.25, side: THREE.DoubleSide }), { rim: 0.55 }), []);
-  useEffect(() => { rig.traffic = makeTraffic(count, rig.car); return () => { rig.traffic = null; }; }, [count]);
-  useFrame(() => {
-    if (!rig.traffic) return;
-    for (const k of KINDS) {
-      const [a, b] = refs.current[k]; let n = 0;
-      for (const v of rig.traffic) if (v.kind === k) { const m = compose(v.x, v.y, v.z, v.yaw); a.setMatrixAt(n, m); b.setMatrixAt(n, m); a.setColorAt(n++, k === 'taxi' ? PAINT[6] : PAINT[Math.floor(v.tint * PAINT.length)]); }
-      a.count = b.count = n;
-      a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true; if (a.instanceColor) a.instanceColor.needsUpdate = true;
-    }
-  });
-  return KINDS.map((k) => (
-    <group key={k} ref={(g) => { if (g) refs.current[k] = g.children; }}>
-      <instancedMesh args={[geos[k][0], body, 8]} castShadow frustumCulled={false} />
-      <instancedMesh args={[geos[k][1], undefined, 8]} frustumCulled={false}><meshBasicMaterial vertexColors /></instancedMesh>
-    </group>
-  ));
 }
 
 // ---------- tyre marks and smoke ----------
@@ -189,11 +168,21 @@ function Loop() {
         rig.time += h;
         if (driving) stepCar(c, rig.input, h);
         if (rig.traffic) stepTraffic(rig.traffic, c, rig.time, h);
+        if (s.settings.life) { stepTrain(h, c); if (driving) hitTrain(c); } else for (const q of crossings) q.shut = false;
       }
     }
     if (driving) {
       if (rig.wantReset) { rig.wantReset = false; resetCar(c); }
       if (c.stuck > 3 || inWater(c)) { const wet = inWater(c); resetCar(c); toast(wet ? 'Out of the water' : 'Unstuck', 'Back on the road', 2200); }
+      const pace = Math.hypot(c.vx, c.vz);
+      if (pace > 1.5) softNear(c.x, c.z, (p) => { // bins, fences, cones: they give way
+        if (p.loose || Math.abs(p.y - c.y) > 1.6) return;
+        const k = PROP_KINDS[p.t], sin = Math.sin(c.yaw), cos = Math.cos(c.yaw), hit = (k.long ? [-1.2, 0, 1.2] : [0]).some((o) => { const dx = p.x + Math.cos(p.yaw) * o - c.x, dz = p.z - Math.sin(p.yaw) * o - c.z; return Math.abs(dx * sin + dz * cos) < 2.3 + k.r * 0.5 && Math.abs(dx * cos - dz * sin) < 0.95 + k.r * 0.6; });
+        if (!hit) return;
+        const f = k.long ? 0.35 : 0.75, a = Math.atan2(p.x - c.x, p.z - c.z), side = Math.random() * pace * 0.2;
+        p.loose = { t: 0, x: p.x, y: p.y, z: p.z, vx: c.vx * f + Math.sin(a) * side, vz: c.vz * f + Math.cos(a) * side, vy: k.long ? 1 : Math.min(6, 1 + pace * 0.14), tip: 0, spin: 3 + Math.random() * 4, ax: c.vx / pace, az: c.vz / pace };
+        rig.loose.add(p); c.vx *= 1 - k.soft; c.vz *= 1 - k.soft; c.hit = Math.max(c.hit, Math.min(5, 1 + k.soft * 50));
+      });
       for (const l of lamps) if (!l.hit && !l.solid && Math.abs(l.x - c.x) < 3 && Math.abs(l.z - c.z) < 3) {
         const dx = l.x - c.x, dz = l.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), r = -dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw);
         if (Math.abs(f) < 2.5 && Math.abs(r) < 1.1 && Math.hypot(c.vx, c.vz) > 3) { l.hit = 0.01; l.yaw = Math.atan2(c.vx, c.vz); c.vx *= 0.93; c.vz *= 0.93; c.hit = Math.max(c.hit, 5); }
@@ -209,6 +198,9 @@ function Loop() {
     b.rotation.set(-c.pitch * -1 - clamp(c.ax * 0.0026, -0.045, 0.04), c.yaw, c.roll + lat, 'YXZ');
     camPose(camera, cam.current, c, s, dt, state.clock.elapsedTime);
     U.uTime.value = state.clock.elapsedTime;
+    const w = WEATHER[s.settings.weather] ?? WEATHER.sun, hs = Math.sin(c.yaw), hc = Math.cos(c.yaw);
+    U.uHead.value.set(c.x + hs * 2.1, c.y + 0.62, c.z + hc * 2.1); U.uHeadDir.value.set(hs, 0, hc); U.uFloor.value = c.y;
+    U.uBeam.value = damp(U.uBeam.value, rig.tunnel ? 1.3 : w.beam, 4, dt); U.uTail.value = damp(U.uTail.value, (c.braking || c.hand ? 1.5 : 0.18) * (0.45 + U.uBeam.value * 0.6), 18, dt);
     camera.updateMatrixWorld();
     const sun = sunRef.light, eye2 = sun?.castShadow && sun.shadow.camera; // cells whose shadows could reach us stay in
     if (eye2) sight.view.setFromProjectionMatrix(sight.m.multiplyMatrices(eye2.projectionMatrix, eye2.matrixWorldInverse));
@@ -268,7 +260,7 @@ function camPose(camera, k, c, s, dt, time) {
       while (d < k.dist && !blockedAt(c.x - sn * (d + 0.4), c.y + h0, c.z - cs * (d + 0.4))) d += 0.3;
       d = Math.min(d, k.dist);
       eye.set(c.x - sn * d, k.y + h0 + (k.dist - d) * 0.4 + Math.sin(c.pitch) * d * 0.8, c.z - cs * d);
-      eye.y = Math.max(eye.y, ground(eye.x, eye.z, c.y + 2).y + 0.6);
+      eye.y = Math.max(Math.min(eye.y, ceiling(eye.x, eye.z, c.y + 1) - 0.4), ground(eye.x, eye.z, c.y + 2).y + 0.6);
       aim.set(c.x + sn * 4, k.y + 0.72 - Math.sin(c.pitch) * 3, c.z + cs * 4);
     }
     fov = 60 + (calm ? 0 : speed * 0.2 + (c.boosting ? 9 : 0));
@@ -277,6 +269,7 @@ function camPose(camera, k, c, s, dt, time) {
     eye.x += (Math.random() - 0.5) * sh; eye.y += (Math.random() - 0.5) * sh; eye.z += (Math.random() - 0.5) * sh;
   }
   k.fov = damp(k.fov, fov, 4, dt);
+  if (import.meta.env.DEV && rig.fly) { eye.fromArray(rig.fly); aim.fromArray(rig.fly, 3); } // inspection camera: __nfs.rig.fly = [x, y, z, look x, y, z]
   camera.position.copy(eye); camera.lookAt(aim);
   if (Math.abs(camera.fov - k.fov) > 0.02) { camera.fov = k.fov; camera.updateProjectionMatrix(); }
 }
@@ -294,26 +287,24 @@ const Cost = () => {
 const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu' }); }); return null; };
 
 export default function Game() {
-  const high = useGame((s) => s.settings.quality === 'high');
+  const high = useGame((s) => s.settings.quality === 'high'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun;
   return (
-    <Canvas key={high ? 'hi' : 'lo'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
+    <Canvas key={high ? 'hi' : 'lo'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
-      <fogExp2 attach="fog" args={[HAZE, high ? 0.00125 : 0.0022]} />
+      <fogExp2 attach="fog" color={w.haze[0]} density={w.fog * (high ? 1 : 1.45)} />
       {high && <SoftShadows size={14} samples={12} focus={0.35} />}
-      <Sky /><Sun shadows={high} />
-      <Reflections />
-      <Ground /><Buildings /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
-      <Traffic count={high ? 15 : 6} />
+      <Weather w={w} /><Sky /><Sun shadows={high && w.shadows} w={w} />{w.rain > 0 && <Rain count={high ? DROPS : DROPS / 2} />}
+      <Ground /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
+      <Traffic count={high ? 34 : 20} /><Life people={high ? 90 : 36} />
       {import.meta.env.DEV && <Cost />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
       {high && (
         <EffectComposer multisampling={0}>
-          <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.6} color="#1c1308" quality="medium" />
+          <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />
           <VolumetricFog />
           <Bloom mipmapBlur intensity={0.8} luminanceThreshold={2.1} luminanceSmoothing={0.5} radius={0.76} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <HueSaturation saturation={-0.2} />
-          <BrightnessContrast brightness={0.01} contrast={0.16} />
-          <Vignette offset={0.28} darkness={0.55} />
+          <Grade />
+          <Vignette offset={0.3} darkness={0.5} />
           <SMAA />
         </EffectComposer>
       )}

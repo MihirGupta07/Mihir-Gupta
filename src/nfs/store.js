@@ -9,7 +9,7 @@ const saved = load();
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 
-export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', mouse: false, sensitivity: 0.5, reduced };
+export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, reduced };
 let state = {
   mode: 'boot', // boot, menu, driving, paused, map, dossier
   back: 'menu', // where a dossier, the map or settings returns to
@@ -35,7 +35,7 @@ export const useGame = (pick) => useSyncExternalStore((f) => (subs.add(f), () =>
 
 export const rig = {
   car: makeCar(SPAWN), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
-  view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60,
+  view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60, loose: new Set(), // props knocked off their feet
 };
 
 export function save() {

@@ -1,4 +1,5 @@
 // Arcade car. Fixed-step and renderer-free. Forward is (sin yaw, cos yaw); positive steer = left.
+import './dressing.js'; // puts the heavy street props among the solids
 import { ground, walls, solidsNear, land, roadsNear, nearestEdge, roads, HALF, WATER_Y } from './city.js';
 
 export const CFG = {
@@ -37,6 +38,16 @@ export function bounce(c, nx, nz, depth, px, pz, e = 0.25) {
 
 export const CIRCLES = [-1.45, 0, 1.45]; // collision circles along the body
 export const RADIUS = 0.98;
+
+// One circle of the car against an upright box
+export function hitBox(c, b, ox, oz) {
+  const px = c.x + ox - b.x, pz = c.z + oz - b.z, bc = Math.cos(b.yaw), bs = Math.sin(b.yaw);
+  const lx = px * bc - pz * bs, lz = px * bs + pz * bc, hw = b.w / 2, hd = b.d / 2;
+  let nx = lx - clamp(lx, -hw, hw), nz = lz - clamp(lz, -hd, hd), d = Math.hypot(nx, nz);
+  if (d >= RADIUS) return;
+  if (d > 1e-6) { nx /= d; nz /= d; } else if (hw - Math.abs(lx) < hd - Math.abs(lz)) { nx = Math.sign(lx) || 1; nz = 0; d = -(hw - Math.abs(lx)); } else { nx = 0; nz = Math.sign(lz) || 1; d = -(hd - Math.abs(lz)); }
+  bounce(c, nx * bc + nz * bs, -nx * bs + nz * bc, RADIUS - d, ox, oz);
+}
 
 export function stepCar(c, input, dt) {
   if (!(dt > 0)) return; // the first frame of a new canvas has no elapsed time
@@ -93,13 +104,8 @@ export function stepCar(c, input, dt) {
     const ox = s2 * o, oz = c2 * o;
     walls(c.x + ox, c.z + oz, c.y, RADIUS, (nx, nz, d) => bounce(c, nx, nz, d, ox, oz, 0.12));
     for (const b of solidsNear(c.x + ox, c.z + oz)) {
-      if (c.y > b.y + b.h) continue;
-      const px = c.x + ox - b.x, pz = c.z + oz - b.z, bc = Math.cos(b.yaw), bs = Math.sin(b.yaw);
-      const lx = px * bc - pz * bs, lz = px * bs + pz * bc, hw = b.w / 2, hd = b.d / 2;
-      let nx = lx - clamp(lx, -hw, hw), nz = lz - clamp(lz, -hd, hd), d = Math.hypot(nx, nz);
-      if (d >= RADIUS) continue;
-      if (d > 1e-6) { nx /= d; nz /= d; } else if (hw - Math.abs(lx) < hd - Math.abs(lz)) { nx = Math.sign(lx) || 1; nz = 0; d = -(hw - Math.abs(lx)); } else { nx = 0; nz = Math.sign(lz) || 1; d = -(hd - Math.abs(lz)); }
-      bounce(c, nx * bc + nz * bs, -nx * bs + nz * bc, RADIUS - d, ox, oz);
+      if (c.y > b.y + b.h || c.y + 1.4 < b.y) continue; // over it, or under it
+      hitBox(c, b, ox, oz);
     }
   }
   for (const [axis, v] of [['x', 'vx'], ['z', 'vz']]) if (Math.abs(c[axis]) > HALF) { c[axis] = Math.sign(c[axis]) * HALF; c[v] = 0; }

@@ -1,0 +1,224 @@
+# /nfs: city audit and Rockport art direction
+
+Audited 2026-12-31 at commit a83b2ef, from the code and from screenshots of the running game in all five districts.
+
+> **Update: the road network has since been rebuilt (section 8).** Sections 1 to 3 describe the city before that. Weaknesses 2, 6 and 8 are dealt with, and most of the Roads and Highway lists in section 3.
+
+## 1. How the world is built
+
+Everything is generated at load. The only downloaded 3D asset is the hero car (`public/nfs/car.glb`). Poster images are the portfolio's own project screenshots.
+
+| System | Where | How it works | Kind |
+|---|---|---|---|
+| Layout | `src/nfs/city.js` | Pure data, no rendering. Physics, traffic, routing, both maps and the renderer all read it | Procedural, fixed seeds |
+| Terrain | `base()`, `land()`; `terrain()` in `City.jsx` | Height function; 8 x 8 cells, 3 detail levels, graded flat beside roads | Procedural |
+| Roads | `NODES`, `ROAD_DEFS` | 30 named roads, 15.5 km, 87 edges, smooth curves through hand-placed nodes with a `lift` for bridges | Hand-placed, procedural mesh |
+| Junctions | `buildRoads()` | A disc of plain tarmac over the crossing; zebras and stop lines on the downtown grid only | Procedural |
+| Buildings | `LOTS`, `buildCity()` | 852 boxes in 7 facade kinds. Tall ones step in once; houses and sheds get pitched roofs | Procedural |
+| Portfolio places | `PLACE_DEFS`, `buildPlace()` | 14 places, 10 looks | Hand-specified, built from boxes |
+| Set pieces | `buildSetpieces()` | Plaza, suspension bridge, 3 harbour cranes, tunnel, 13 posters | Hand-specified, built from boxes |
+| Textures | `textures.js` | All painted on canvas: facades, one shopfront strip, one lobby strip, one 8-row trim sheet, four road types | Procedural |
+| Light | `Game.jsx`, `bake.js`, `post.jsx` | One low sun, sky light, baked ground light, volumetric fog, planar mirrors, AO, bloom, grade | Procedural |
+| Traffic | `traffic.js` | 15 cars (6 on low), 4 body types, obeys lanes and signals. **No parked cars** | Procedural |
+| Plants and props | `city.js`, `City.jsx` | 1,188 trees (one round tree, one palm), 744 lamps, 17 signalled junctions, 78 containers, 9 stacks | Procedural |
+| Culling | `stream.js` | Cells, skyline occlusion, quantised vertices | Procedural |
+
+Districts are rectangles in `districtAt()`: downtown (137 buildings, median 29.5 m, tallest 92.9 m), Rosewood (265), Camden Beach (258), Industrial (102), Highway (90).
+
+Camera: 60 degree base field of view that widens with speed, far plane 2,600 m, exponential haze.
+
+## 2. Visual weaknesses, worst first
+
+1. **Bare streets.** Between kerb and wall there are only lamps and trees. No parked cars, hydrants, bins, meters, signs, wires, fences or barriers.
+2. **No kerbs.** The pavement is a flat strip 6 cm *below* the road surface, so road, pavement and grass read as one sheet.
+3. **One shopfront strip everywhere.** The same 8 shops in the same order, on 274 buildings, including 18 in the industrial yards and 43 beside the highway.
+4. **Flat facades.** Windows are paint and normal map on a box. No fire escapes, awnings, balconies, AC units, bays or corner entrances.
+5. **Houses are unfinished.** No doors, porches, chimneys, driveways, garages or fences. One siding, so Rosewood is rows of pale blocks.
+6. **The highway doesn't feel like one.** No median, gantries, exit signs or ramps. 8 of its 9 junctions are flat crossings with ordinary streets.
+7. **Mihir Tower's ground floor is a blank grey box**, and it is the menu backdrop.
+8. **Tunnel portal and piers are plain slabs.** The Skyway is the only flyover, and crosses mostly empty grass.
+9. **Weak skyline.** Towers share one step-in shape, and haze washes out whole views facing the sun.
+10. **Trees are lollipops**, identical apart from tint.
+11. **Ghosted reflections (a defect).** Damp tarmac blurs its mirror with 4 fixed samples, so each lamp shows as 4 separate dashes and a green signal as 4 green dots (`shading.js`, the `wet` block).
+
+## 3. What is missing
+
+- **Roads:** raised kerbs, medians, turn arrows, manholes, patches and skid marks, gutters, junction markings outside downtown.
+- **Highway:** gantries, exit signs, crash barriers, expansion joints, on and off ramps, a stacked interchange.
+- **Streets:** parked cars, hydrants, bins, newspaper boxes, meters, bus shelters, street signs, utility poles and wires, roadworks.
+- **Buildings:** fire escapes, awnings, blade signs, rooftop water tanks, billboards on roofs, loading docks, alleys.
+- **Rosewood:** college campus, bus station, driveways, hedges, picket fences, denser autumn woods.
+- **Camden:** boardwalk, pier, lighthouse, motels, seafood shacks.
+- **Industrial:** chain-link fences, tanks, pipe racks, conveyors, freight wagons, gantry cranes over the yard.
+- **Smashable shortcuts** in the spirit of the original's pursuit breakers. Out of scope unless asked for, since it is gameplay.
+
+## 4. Keep as it is
+
+- `physics.js` and every tuning number in it, including kerbs having no effect on the car.
+- `traffic.js` behaviour, `route()`, save format, dossiers, markers, menus, HUD.
+- All 14 places: ids, positions, names, interaction radius.
+- `scripts/test-nfs.mjs` drives to every place and must keep passing. (Road node positions were on this list; the rebuild replaced them.)
+- The one-source-of-truth rule: anything solid goes in `city.js`, so collision, map, shadows and culling agree.
+- Builder, trim sheet, cells, occlusion, baked ground light.
+
+## 5. Technical limits
+
+Cost of one whole frame on this laptop's integrated Radeon GPU, waiting for the GPU to finish:
+
+| Quality | Pixels | Downtown | Camden | Bay bridge | Rosewood |
+|---|---|---|---|---|---|
+| High | 1280 x 960 | 27.3 ms | 25.5 ms | 22.0 ms | 23.9 ms |
+| High | 1920 x 1080 | 36.1 ms | not measured | 28.4 ms | not measured |
+| Low | 1536 x 864 | 12.9 ms | not measured | not measured | not measured |
+
+- **Pixels are the main cost, not geometry.** The bridge draws more (423 calls, 339k triangles) than downtown (293, 288k) and is faster. The CPU takes 6 to 8 ms of a high frame.
+- **High is already over budget at 1080p here.** The game drops itself to low after about six seconds above 31 ms, so many visitors will see low. Every improvement has to look right there.
+- `rig.fps` cannot be trusted: it averages 1/dt, and showed 75 to 84 while frames cost over 22 ms.
+- Colours are capped at 1.5 and positions at 1/128 m by the vertex packing.
+- The road mirror draws the scene a second time, so new props cost twice in high.
+- Each new material costs a draw call per visible cell. New detail should use the existing trim sheet.
+- Roads are one height per road at a point. Ramps work; a road passing over itself does not.
+- Repeated lots mean a change to random-number order moves every building. New placement needs its own seed.
+
+## 6. Art direction
+
+**An overcast-gold autumn afternoon in a worn American port city, 2005.** Brick, stained concrete, rust, wet tarmac.
+
+From sources: Rockport is three boroughs (Rosewood, Camden Beach, Downtown), with Rosewood carrying a college and bus station, and Camden a lighthouse, shipyard, railway and factories. The Camden list is from a fan wiki that may mix in the later NFS World map. No developer source for the colour treatment turned up, so the palette below is a judgement from knowing the game.
+
+| | Rule |
+|---|---|
+| Light | Low warm sun, neutral grey shadows. Contrast from silhouettes, not from black |
+| Colour | Muted: brick, ochre, concrete, olive, rust. Saturation belongs to the car, signals and signs |
+| Age | Nothing newer than 2005. No LED screens, glass curtain walls everywhere, or neon |
+| Silhouette | Every view ends in something: a tower, a flyover, a crane, a stack, a hill |
+| Speed | Detail sits where a driver looks: kerb, shopfront, and overhead every 60 to 100 m |
+| Originality | Our own geometry, names and signs. No EA logos, brands or copied map |
+
+| District | Reads as | Signature |
+|---|---|---|
+| Downtown | Dense brick and concrete canyon | Fire escapes, awnings, water tanks, parked cars both sides |
+| Rosewood | Leafy college suburb | Porches, driveways, fences, campus, thick woods |
+| Camden Beach | Faded seaside town | Boardwalk, lighthouse, motels, pastel stucco |
+| Industrial | Working port and rail yard | Tanks, pipes, chain-link, freight wagons, no shops |
+| Highway | Concrete interstate | Median, green gantries, barriers, stacked ramps |
+
+## 7. Plan
+
+Each phase ships by itself, keeps both test scripts passing, and is screenshotted from the same spots.
+
+**Budget:** at the spots measured above, no phase adds more than 1.5 ms on high or 0.7 ms on low. Phase 0 earns room first.
+
+| Phase | Work | Fixes |
+|---|---|---|
+| 0. Headroom | Mirror skips small props and draws at a lower resolution, fix the ghosted reflections, correct `rig.fps` | 11 |
+| 1. Streets | Raised kerbs (visual only), gutters, turn arrows, manholes, junction markings, parked cars, street props in one instanced pool | 1, 2 |
+| 2. Downtown | Shopfront variety by building seed, fire escapes, awnings, blade signs, rooftop clutter, tower lobby, 3 more tower shapes | 3, 4, 7, 9 |
+| 3. Highway | Median, barriers, gantries, detailed piers and tunnel portal, then ramps at r4 and r10 | 6, 8 |
+| 4. Rosewood | Doors, porches, chimneys, driveways, fences, better trees, campus | 5, 10 |
+| 5. Camden and Industrial | Boardwalk, lighthouse, motels; tanks, pipes, fences, wagons, shops removed from yards | 3 |
+| 6. Light (done, section 11) | Less haze towards the sun, cool shadows, one grade on both qualities | 9 |
+
+**Risks**
+
+- Ramps are the only item that changes the road graph, so they come last in phase 3 and can be dropped alone.
+- Parked cars narrow the streets. They stay outside the traffic lanes, are solid, and leave every place's pull-in clear.
+
+## 8. The rebuilt road network
+
+- **Where:** the graph is still `NODES` and `ROAD_DEFS` in `city.js`. All road geometry is built by `buildRoads()` in `scene/roads.js`.
+- **Size:** 133 edges, 21.6 km, 8 kinds of road from 3.6 m half-width alleys to the 11 m half-width interstate.
+- **Order matters in `ROAD_DEFS`:** a later road settles onto an earlier one where they meet (`host()`). A road that ends on another goes after it, and ramps go last.
+- **Junctions are level:** `graded()` flattens the land around every node, so roads meet without a step.
+- **Kerbs are a soft 14 cm rise** that the car rides over without being slowed. Guard rails, median barrier, piers and car park walls are solid.
+- **Rails stop 3.8 m up**, so a bridge can pass over a road that has them. Keep crossings above 5.6 m.
+- **`test-nfs.mjs` now fails on** dead ends, low crossings, grades over 15%, steps in any lane, solids standing in a road, any stretch that cannot be driven in a legal direction, and a car park that cannot be driven to the roof and back.
+- **Cost, old and new measured back to back** (high, 1280 x 960, this laptop under more load than in section 5): downtown 34 to 32 ms, Camden 30 to 29, Rosewood 30 to 30, bay bridge 27 to 30.
+- **Not done:** a sunken trench underpass (underpasses run beneath raised roads), parked cars, collision for small signs.
+
+## 9. The building kit
+
+This closes weaknesses 3, 4, 5, 7 and most of 9 in section 2.
+
+- **Three layers.** `city.js` decides what stands where (`use`, size, height, forecourt). `scene/kit.js` holds the parts: window walls, shopfronts, lobbies, doors, awnings, fire escapes, balconies, roofs, plant, tanks, signs. `scene/buildings.js` puts parts together: 17 kinds of building in `USES`, the portfolio's own in `LANDMARKS`.
+- **To add a kind:** a size in `LOT`, a weight in `LOTS`, a function in `USES`. Forecourt buildings (plaza, gas, diner) choose their plots before the streets fill up.
+- **Randomness is `k.r(n)`**, the n-th number of that building, so both levels of detail make the same choices.
+- **Two materials draw every building.** Walls use the trim sheet, windows, doors and signs use the `fronts()` atlas. Tiles repeat inside an atlas through `fold` in `shading.js`.
+- **Two levels of detail per 110 m cell:** 859k triangles in detail (within 90 m, 40 m on low), 106k for the distance. The far version draws the same window tile the near one has behind its piers.
+- **`hides`** is the height up to which nothing behind a building can be seen. Occlusion relies on it, so a roof that starts lower, or a building with gaps, needs an entry in `EAVES` or `SEE_THROUGH`.
+- **`test-nfs-scene.mjs` now fails on** broken normals, uvs outside the sheet, too many triangles, a kind that is never built, and a building that can be seen through below `hides`.
+- **Cost against the original committed version** (high, 1280 x 960, few and noisy samples): downtown 36 to 36 ms, Camden 31 to 33, Rosewood 29 to 34, bay bridge 26 to 36 (this includes the roads of section 8). Longest freeze while loading: 3.0 to about 4 s.
+- **Not done:** interiors, damage, and buildings on corners do not yet turn their entrance to the corner.
+
+## 10. Street dressing
+
+- **Where things go:** `src/nfs/dressing.js`, pure data like `city.js`. In order: scenes placed by hand (every portfolio place, the plaza, three building sites), then rules by building, by road, for empty plots, for the freight line, and direction signs worked out from the road graph.
+- **To add a kind:** a line in `KINDS` (room it needs, `soft` or `hard`, how far it shows), a function in `MODELS` in `scene/props.js`, and a rule or scene that places it. The test fails if one of the three is missing.
+- **Soft or hard.** Soft things (bins, fences, meters) fall over and cost the car a little speed; they stand up again after 12 s once it is 110 m away. Hard things (parked cars, skips, poles) are solid, and go in through `obstacle()` in `city.js`.
+- **`put()` refuses** anything on tarmac, in the way into a place, inside a building or on top of something else. Pass `hand: true` on forecourts and squares.
+- **Drawing:** one `BatchedMesh` for each of three materials, shared with the buildings. Six versions of each kind, in two levels of detail; slots go to whatever is near the camera.
+- **Road wear:** `DIRT` in `scene/roads.js` lists what each kind of district collects; `wear()` in `scene/textures.js` paints the marks. Listed by name in `DECALS`.
+- **Cost, props shown against hidden** (high, 1280 x 720): about 2 ms on frames of 21 to 26 ms, 3 or 4 at most in Camden. The road marks are not in that figure.
+- **Not done:** the open ground along the freight line in the south-east is still bare, and loose props do not hit each other or the traffic.
+- **Check:** `node scripts/test-nfs-props.mjs`
+
+## 11. Light and weather
+
+- **One look, three weathers.** `src/nfs/weather.js` holds `sun` (the default), `overcast` and `rain`, chosen under Settings. They change the light, the air and the water. The grade (`rockport()` in `scene/post.jsx`) is the same for all of them and for both graphics settings, which keeps the districts alike.
+- **To add a weather:** one more entry with the same keys. `test-nfs.mjs` fails if a key is missing.
+- **Haze:** `hazeAt()` in `scene/shading.js` is cool, and warm towards the sun. The sky's horizon uses it too, so distance fades into the sky. Tall things fade less, to keep the skyline.
+- **Placed lights are not real lights.** `scene/bake.js` paints pools into the green channel of the ground map: street lamps, shopfronts, big entrances, loading walls, floodlight masts, tunnel strips. `surface()` reads it once per pixel, so more lamps cost nothing per frame. Blue at zero means "inside a tunnel", where daylight stops.
+- **Car lights:** your own are worked out in `surface()` and fall on everything. Traffic gets one flat glowing card per car, on the road only. Brake lights brighten on both.
+- **Signals** light their lenses, and reflect in wet road on high. They do not colour the street around them.
+- **Rain:** 1,500 streaks on high, 750 on low, moved by the graphics card, and hidden under bridges and in tunnels. Overcast and rain switch off the live sun shadows, which pays for it. Grip does not change.
+- **Low** has the same colours, rain and damp, but no mirror, so its puddles do not reflect the street.
+- **Materials:** the trim sheet has a metalness channel (bare metal high, paint low, masonry none). Dry tarmac is rougher than its paint and its tyre tracks.
+- **Cost** (high, 1280 x 720, medians on the same laptop):
+
+| View | Sun | Overcast | Rain |
+|---|---|---|---|
+| Downtown junction | 20 to 21 ms | 20.4 ms | 21 to 22 ms |
+| Camden shops | 24.9 ms | 26.0 ms | 23.7 ms |
+| Bay bridge | 28.5 ms | 25.2 ms | 25.5 ms |
+| Interstate tunnel | 19.7 ms | 20.7 ms | 20.2 ms |
+
+  Before this work, in sun: junction 19.6, bridge 27.0, tunnel 16.9 (shorter runs). Low is 13.6 ms at the junction in sun or rain; it was about 11.4 earlier.
+
+## 12. A living city
+
+- **Who does what.** `src/nfs/traffic.js` drives the traffic and `src/nfs/life.js` runs the train, people, helicopter and soundscape; both are plain data and run in Node. `scene/vehicles.js` holds the vehicle models, `scene/Traffic.jsx` and `scene/Life.jsx` draw it all, `scene/batch.js` puts many different small models into one draw.
+- **Fleet:** 13 kinds in `FLEET`, from hatchback to bus and tipper. Each district has its own mix (`MIX` in `traffic.js`). To add one: size, mass, pull, lamp positions and a `draw()` in `FLEET`, then a place in `MIX`.
+- **Traffic** keeps its lane and its distance, slows for bends, signals before turning, obeys lights and gives way by size of road, waits for the train, overtakes on two-lane roads, goes round whatever is stuck, and turns back if the road is shut. Nobody waits for ever: whoever has waited longest goes first.
+- **Distance decides the effort.** Within 45 m vehicles think 12 times a second, to 180 m 6 times, beyond that about twice and in bigger steps. At 340 m they are moved to a street nearer you, out of sight. After fast travel the streets fill at once.
+- **Parked:** 1,050 vehicles, placed last in `dressing.js`: kerbs, drives, loading docks, yards, behind offices, and in both kinds of car park. They are solid. `kerbside()` in `city.js` says which streets have them, and traffic leaves them `PARK` metres.
+- **People** fade out before the car reaches them, so they can never be hit. **The train** is solid, and the only thing that does not stop for you; its crossing on Quay Road warns about 7 seconds ahead.
+- **Sound:** points in the world (Interstate, works, building site, train, crossing bell, helicopter, the three nearest vehicles, horns, sirens) and beds that follow where you are (town, wind, rain, tunnel).
+- **Settings:** "People, train and helicopter" turns that activity off, "City sounds" is its own volume. Cranes, fans and billboards always move.
+- **Cost** (high, 1280 x 720, switched on and off in turn): people, train, smoke and helicopter 0 to 2 ms, about 1 on average. At the bay bridge, traffic and life together made no measurable difference. Traffic logic takes about 0.05 ms a step. Low is 12 ms.
+- **Close to the limit:** the bay bridge now measures 29 to 31 ms on this laptop, and the game drops to low above about 31.
+- **Not done:** people do not cross roads or sit, traffic does not park or pull out, and turning vehicles still brush each other now and then (0.1 to 0.6% of the time in the test).
+- **Check:** `node scripts/test-nfs-life.mjs`
+
+## 13. Final review and polish
+
+About 40 places were photographed from the driving camera and from the air, before and after. The ten worst faults, and what was done:
+
+| # | Fault | Fix | Where |
+|---|---|---|---|
+| 1 | Worn crossings looked like barcodes, leaves like confetti | Wear follows smooth noise; leaves are life size, muted and drifted | `wear()` in `textures.js` |
+| 2 | Cars were flat boxes with black windows | Body lofted through seven sections, wheel arches, door gaps, glass that catches the sky, one glossy paint for parked and moving cars | `car()` in `vehicles.js`, `carPaint()` |
+| 3 | Interstate and flyovers were bare troughs | 11 sign portals, 7 footbridges (3 over the Interstate), rails and road dirt on the parapets, signs on roofs, rounded median hedges | `structures.js`, `works.js`, `roads.js` |
+| 4 | Blank side walls | Two old adverts, a mural, graffiti, bricked-up windows, patches, pipes and vents | `bare()` and `service()` in `kit.js` |
+| 5 | Thin skyline | Towers over 44 m grow (114 m at most), Mihir Tower is 128 m plus its crown and clearly the tallest | `city.js` |
+| 6 | No heavy industry | Steelworks, gasholder, four pipe bridges, four conveyors, 26 pylons with lines | `structures.js`, `works.js` |
+| 7 | Bare ground | 89 narrow buildings in the gaps, copses on open land, paving round every building, drives and paths to houses | `city.js`, `paveLots()` in `bake.js` |
+| 8 | Lollipop trees | Uneven crowns on forked branches, each tree with its own proportions | `canopy()` in `City.jsx` |
+| 9 | Haze bleached every view towards the sun | Warm haze only near the sun, less mist, stronger sun against a weaker sky | `weather.js`, `HAZE` |
+| 10 | Puddles were full-width mirrors | Smaller, broken up, less mirror | `surface()` in `shading.js` |
+
+- **Landmarks:** steelworks (Industrial), Camden Pier with a turning wheel at the head of the bay, a lighthouse, the ROCKPORT water tower, a radio mast. Four glazed bridges join blocks downtown.
+- **Adding a structure:** place it in `structures.js`, draw it under the same name in `WORKS`, and give every part a car can reach a `leg()`. It runs after all buildings are placed and has its own random numbers, so nothing else moves.
+- **Mirrors** leave out low things more than 320 m away (`brief()` in `stream.js`).
+- **Cost** (high, 1280 x 720, same laptop, which slows by about 10% when hot): junction 21 to 24 ms, shops 23 to 24, tunnel 22 to 24, industry 21 to 27, Skyway 25 to 27, bay bridge 25 to 28 (423 draw calls, was 540). Low 12 to 15 ms. The budget for distant building triangles went up from 140,000 to 150,000.
+- **Still weak:** traffic and parked cars are simple next to the player's car; the same five wall paintings and eight adverts come round again; the beach and the far hills are sparse; on a slower computer the game will drop to low by itself.
+- **Check:** `node scripts/test-nfs-scene.mjs` now also proves that no structure hangs below 5.2 m over a road and that what stands at bumper height is solid.

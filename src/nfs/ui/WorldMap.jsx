@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { roads, DISTRICTS, PLACES, placeById, GX, GZ } from '../city';
+import { roads, DISTRICTS, PLACES, placeById } from '../city';
 import { rig, set, useGame, setWaypoint, listed } from '../store';
 import { click, confirm } from '../audio';
 
@@ -16,10 +16,10 @@ export default function WorldMap() {
     <div className="mapview" role="dialog" aria-label="World map">
       <svg viewBox="-720 -640 1440 1290" aria-hidden="true">
         {Object.entries(ZONES).map(([k, d]) => <path key={k} d={d} className={`zone ${k}`} />)}
-        {SVG_ROADS.map(([n, d, r]) => <path key={n} d={d} className="kerb" strokeWidth={r.hw * 2 + 9} />)}
-        {SVG_ROADS.map(([n, d, r]) => <path key={n} d={d} className={`road ${r.kind}`} strokeWidth={r.hw * 2} />)}
+        {SVG_ROADS.map(([, d, r]) => <path key={r.id} d={d} className="kerb" strokeWidth={r.hw * 2 + 9} />)}
+        {SVG_ROADS.map(([, d, r]) => <path key={r.id} d={d} className={`road ${r.kind}`} strokeWidth={r.hw * 2} />)}
         {rig.path && waypoint && <path className="route" d={path({ samples: rig.path })} />}
-        {Object.entries(DISTRICTS).map(([k, d]) => <text key={k} x={k === 'downtown' ? (GX[1] + GX[2]) / 2 + 52 : d.x} y={k === 'downtown' ? GZ[4] + 36 : d.z + (k === 'highway' ? 8 : k === 'camden' ? 90 : 0)} className="zname">{d.name}</text>)}
+        {Object.entries(DISTRICTS).map(([k, d]) => <text key={k} x={k === 'downtown' ? 0 : d.x} y={k === 'downtown' ? 222 : d.z + (k === 'highway' ? 8 : k === 'camden' ? 90 : 0)} className="zname">{d.name}</text>)}
         {shown.map((p) => (
           <g key={p.id} transform={`translate(${p.x} ${p.z})`} className={`pin ${found.includes(p.id) ? 'seen' : ''} ${waypoint === p.id ? 'on' : ''} ${hover === p.id ? 'hot' : ''}`} onClick={() => go(p.id)} onMouseEnter={() => setHover(p.id)} onMouseLeave={() => setHover(null)}>
             <circle r="26" className="hit" /><path d="M0 -17L15 0L0 17L-15 0Z" />

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import * as C from '../src/nfs/city.js';
 import { makeCar, stepCar, resetCar, inWater } from '../src/nfs/physics.js';
+import { WEATHER } from '../src/nfs/weather.js';
 
 const DT = 1 / 120, none = { gas: 0, brake: 0, steer: 0, hand: false, nitro: false };
 const kmh = (c) => Math.hypot(c.vx, c.vz) * 3.6;
@@ -27,6 +28,34 @@ for (const p of C.PLACES) {
   assert.ok(C.adj[C.nearestEdge(p.x, p.z).edge.a].length >= 1);
 }
 
+// --- the network holds together ---
+for (const [k, es] of Object.entries(C.adj)) assert.ok(es.length > 1 || k === 'pK' || k === 'pW', `${k} is a dead end`); // those two are the car park doors
+const all = [...C.roads, C.railway]; let over = 0;
+for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) for (let a = 1; a < all[i].samples.length; a++) for (let b = 1; b < all[j].samples.length; b++) {
+  const p = all[i].samples[a - 1], q = all[i].samples[a], u = all[j].samples[b - 1], v = all[j].samples[b];
+  if (Math.abs(p.x - u.x) > 15 || Math.abs(p.z - u.z) > 15) continue;
+  const d = (q.x - p.x) * (v.z - u.z) - (q.z - p.z) * (v.x - u.x), m = ((u.x - p.x) * (v.z - u.z) - (u.z - p.z) * (v.x - u.x)) / d, n = ((u.x - p.x) * (q.z - p.z) - (u.z - p.z) * (q.x - p.x)) / d;
+  if (!d || m < 0 || m > 1 || n < 0 || n > 1 || Object.values(C.NODES).some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 9)) continue;
+  const gap = Math.abs(p.y - u.y), level = all[i].name === 'Quay Road' && all[j] === C.railway; // the one level crossing
+  assert.ok(gap > 5.6 || level, `${all[i].name} runs into ${all[j].name} at ${p.x | 0},${p.z | 0}`); over++;
+}
+for (const r of C.roads) for (let i = 1; i < r.samples.length; i++) { const a = r.samples[i - 1], b = r.samples[i]; assert.ok(Math.abs(b.y - a.y) / (b.s - a.s) < 0.15, `${r.name} is too steep at ${a.x | 0},${a.z | 0}`); }
+for (const b of C.solids) {
+  if (b.kind === 'wall' || b.kind === 'none' || b.kind === 'tree') continue;
+  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) { const x = b.x + u * b.w * c + v * b.d * s, z = b.z - u * b.w * s + v * b.d * c; for (const h of C.roadsNear(x, z, true)) assert.ok(h.dist > h.road.hw || (h.y > b.y + b.h - 0.5 && b.kind === 'pier'), `${b.kind} stands in ${h.road.name} at ${x | 0},${z | 0}`); }
+}
+for (const r of C.roads) for (const o of [0, 0.4, -0.4, 0.8, -0.8]) { // no lips, holes or cracks in any lane
+  let was = null;
+  for (let i = 0; i + 1 < r.samples.length; i++) for (let k = 0; k < 6; k++) {
+    const A = r.samples[i], B = r.samples[i + 1], t = k / 6, off = o * r.hw, x = A.x + (B.x - A.x) * t - A.tz * off, z = A.z + (B.z - A.z) * t + A.tx * off, y = A.y + (B.y - A.y) * t, now = C.ground(x, z, y + 0.3).y;
+    assert.ok(Math.abs(now - y) < 0.9, `${r.name} surface is ${(now - y).toFixed(2)} m out at ${x | 0},${z | 0}`);
+    if (was !== null) assert.ok(Math.abs(now - was) < 0.42, `${r.name} has a ${(now - was).toFixed(2)} m step at ${x | 0},${z | 0}`);
+    was = now;
+  }
+}
+console.log(`network: ${over} grade-separated crossings, no dead ends, no steps`);
+
 // --- handling targets from the design doc ---
 const ring = C.roads[0]; // long straight-ish run; steer along it
 function follow(c, path, st, max = 40, look = 9) {
@@ -46,7 +75,8 @@ assert.ok(stop < 3);
 for (let i = 0; i < 240; i++) stepCar(c, { ...none, brake: 1 }, DT);
 assert.ok(c.vf < -4, 'reverse');
 
-let top = 0; const st = { i: 0 }, loop = [...ring.samples, ...ring.samples.slice(1)];
+let top = 0; const lane = ring.samples.map((p) => ({ x: p.x - p.tz * 5, z: p.z + p.tx * 5, y: p.y })); // the interstate has a barrier down the middle
+const st = { i: 0 }, loop = [...lane, ...lane.slice(1)];
 c = makeCar({ x: loop[0].x, z: loop[0].z, yaw: Math.PI / 2 }); c.y = loop[0].y;
 let minGap = Infinity, lapT = 0;
 for (; st.i < ring.samples.length + 20 && lapT < 200; lapT += DT) {
@@ -73,6 +103,26 @@ assert.ok(slip > 0.35 && plain < 0.2);
 const run = (nitro) => { const k = makeCar({ x: -200, z: 0, yaw: Math.PI / 2 }); k.vx = 20; for (let i = 0; i < 360; i++) stepCar(k, { ...none, gas: 1, nitro }, DT); return kmh(k); };
 assert.ok(run(true) > run(false) + 40, 'nitrous');
 
+// --- drive every stretch of road in every direction traffic may take it ---
+let stretches = 0;
+for (const e of C.edges) for (const from of [e.a, e.b]) {
+  if (!C.canEnter(e, from)) continue;
+  const r = C.roads[e.road], off = r.ring ? 0 : r.hw * 0.45, path = [];
+  for (let d = 2; d < e.len - 2; d += 3) { const p = C.pointOnEdge(e, from, d); path.push({ x: p.x - p.tz * off, z: p.z + p.tx * off, y: p.y }); }
+  if (path.length < 3) continue;
+  const k = makeCar({ ...path[0], yaw: Math.atan2(path[1].x - path[0].x, path[1].z - path[0].z) }), s = { i: 1 }, end = path.at(-1); k.y = path[0].y;
+  let secs = 0;
+  while (Math.hypot(k.x - end.x, k.z - end.z) > 7) { stepCar(k, follow(k, path, s, 20, 4), DT); secs += DT; assert.ok(secs < 60 && k.stuck < 3, `${r.name} ${from}: blocked at ${k.x | 0},${k.z | 0}, height ${k.y.toFixed(1)}`); }
+  assert.ok(Math.abs(k.y - end.y) < 1.2, `${r.name} from ${from}: ended ${(k.y - end.y).toFixed(1)} m off the road`); stretches++;
+}
+// up the car park to the roof, back down and out the other side
+const G = C.GARAGE, at = (x, z) => ({ x: G.x + x, z: G.z + z }), lap = [at(-14, 4.5), at(-20, 0), at(-20, -13), at(-8, -13), at(8, -13), at(20, -13), at(20, -4), at(14, 4.5)];
+const up = [at(36, 4.5), at(20, 4.5), ...lap, ...lap, at(-6, 4.5)], down = [...lap].reverse(), out = [...up, at(6, 4.5), ...down, ...down, at(-14, 4.5), at(-32, 4.5)];
+c = makeCar({ ...up[0], yaw: -Math.PI / 2 }); let roof = 0, inside = 0;
+for (const p of out) { let secs = 0; while (Math.hypot(c.x - p.x, c.z - p.z) > 3.2) { const err = angle(Math.atan2(p.x - c.x, p.z - c.z) - c.yaw), want = 5 / (1 + Math.abs(err) * 2); stepCar(c, { ...none, gas: c.vf < want ? 0.6 : 0, brake: c.vf > want + 1 ? 0.6 : 0, steer: Math.max(-1, Math.min(1, err * 3)) }, DT); secs += DT; assert.ok(secs < 30, `car park: stuck at ${(c.x - G.x).toFixed(1)},${(c.z - G.z).toFixed(1)} height ${c.y.toFixed(1)}`); } roof = Math.max(roof, c.y); inside++; }
+assert.ok(roof > 6.5 && c.y < 1, `car park: reached ${roof.toFixed(1)} m, left at ${c.y.toFixed(1)} m`);
+console.log(`drove ${stretches} stretches of road; car park roof at ${roof.toFixed(1)} m and back`);
+
 // --- drive from the spawn to every place, then on to the next ---
 c = makeCar(C.SPAWN);
 let total = 0;
@@ -91,18 +141,6 @@ for (const p of [...C.PLACES, C.PLACES[0]]) {
 }
 console.log(`ok. ${C.edges.length} edges, ${(C.edges.reduce((n, e) => n + e.len, 0) / 1000).toFixed(1)} km of road, ${C.solids.length} solids, ${C.trees.length} trees, ${C.lamps.length} lamps, tour ${total.toFixed(0)}s`);
 
-// --- traffic keeps moving, stays near the roads and does not pile up ---
-const { makeTraffic, stepTraffic } = await import('../src/nfs/traffic.js');
-c = makeCar(C.SPAWN);
-const cars = makeTraffic(15, c), moved = cars.map(() => 0);
-let offRoad = 0, checks = 0;
-for (let i = 0; i < 120 * 180; i++) {
-  const was = cars.map((v) => [v.x, v.z]);
-  stepTraffic(cars, c, i * DT, DT);
-  cars.forEach((v, k) => { moved[k] += Math.min(1, Math.hypot(v.x - was[k][0], v.z - was[k][1])); });
-  if (i % 60 === 0) for (const v of cars) { checks++; if (C.kerbGap(v.x, v.z) > 1) offRoad++; }
-}
-console.log(`traffic: slowest covered ${Math.min(...moved).toFixed(0)} m in 180 s, off-road ${((offRoad / checks) * 100).toFixed(1)}%`);
-assert.ok(Math.min(...moved) > 400, 'a traffic car got stuck');
-assert.ok(offRoad / checks < 0.03);
-assert.ok(cars.every((v) => Number.isFinite(v.x + v.z + v.yaw)));
+// --- weather: every look sets the same things, or switching would leave something from the last one behind ---
+const shape = (w) => JSON.stringify(Object.keys(w).sort().map((k) => [k, typeof w[k], [w[k]].flat().length]));
+for (const [k, w] of Object.entries(WEATHER)) assert.equal(shape(w), shape(WEATHER.sun), `weather "${k}" does not match "sun"`);

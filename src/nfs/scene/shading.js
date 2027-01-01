@@ -10,9 +10,19 @@ export const U = {
   // planar mirrors: the road under the car, and the sea
   uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflY: { value: 0 }, uReflOn: { value: 0 },
   // light baked for the ground (bake.js), and where the live sun shadows stop
-  uBake: { value: null }, uShadowAt: { value: new THREE.Vector2() }, uLive: { value: 0 },
+  uBake: { value: null }, uLots: { value: null }, uShadowAt: { value: new THREE.Vector2() }, uLive: { value: 0 },
   uSea: { value: null }, uSeaMat: { value: new THREE.Matrix4() }, uSeaOn: { value: 0 },
+  // the weather (weather.js), set by Weather in Game.jsx
+  uHazeCool: { value: new THREE.Color() }, uHazeWarm: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uCloudLo: { value: new THREE.Color() }, uCloudHi: { value: new THREE.Color() }, uCloud: { value: 0 }, uDisc: { value: 1 },
+  uMist: { value: 1 }, uShaft: { value: 1 }, uLamp: { value: 0 }, uGlow: { value: 1 }, uPuddle: { value: 0 }, uDamp: { value: 0 }, uRain: { value: 0 },
+  // the car's own lights, and the height of the street it is on
+  uHead: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(0, 0, 1) }, uBeam: { value: 0 }, uTail: { value: 0 }, uFloor: { value: 0 },
 };
+// The colour of far-off air in a direction: cool, but warm towards the sun. The sky's horizon and everything fading into it use this.
+export const HAZE = `
+  uniform vec3 uHazeCool, uHazeWarm;
+  vec3 hazeAt(vec3 v){ float s = max(dot(normalize(v.xz + 1e-5), normalize(vec2(${SUN.x.toFixed(4)}, ${SUN.z.toFixed(4)}))), 0.); return mix(uHazeCool, uHazeWarm, s * s * s * (.25 + .75 * s)); }
+`;
 
 // Value noise, its fractal sum, and a cellular pattern for caustics
 export const NOISE = `
@@ -29,6 +39,9 @@ export const NOISE = `
 `;
 
 /**
+ * Every material gets, whatever its options: lamp, shop and tunnel light from the baked map, the car's headlights and brake lights, damp, and haze.
+ * open: above the tunnels, so never inside one
+ * glow: lights up with the weather
  * macro: large-scale colour variation, so tiled textures stop looking tiled
  * wet: standing water on flat ground (0..1 coverage), mirroring the scene through the road's reflection plane
  * sss: light bleeding through thin leaves when the sun is behind them
@@ -36,10 +49,12 @@ export const NOISE = `
  * caustic: rippling light on anything under water, and thrown up onto the bridge above it
  * water: the sea itself; needs a `depth` attribute
  * bake: ground lit by the baked map, handing over to live shadows near the car
+ * lots: paved ground around buildings, from paveLots in bake.js
+ * fold: [w, h] size of the tiles in a sheet whose uvs were written by kit.js: tile 64 * column + 1 + u repeats inside its own cell, foldAt rows down
  * billboard: an instanced flat picture that turns to face the camera; needs a `kind` attribute picking its half of the texture
  */
 export function surface(mat, opts) {
-  const { macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0 } = opts;
+  const { fold = null, foldAt = 0, macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0, open = 0, glow = 0, lots = 0 } = opts;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;${water ? 'attribute float depth; varying float vDepth;' : ''}`)
@@ -48,6 +63,9 @@ export function surface(mat, opts) {
         #ifdef USE_INSTANCING
           q = instanceMatrix * q;
         #endif
+        #ifdef USE_BATCHING
+          q = batchingMatrix * q;
+        #endif
         vWp = (modelMatrix * q).xyz; }${water ? 'vDepth = depth;' : ''}`);
     if (billboard) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = (vMapUv.x + kind) * .5;')
@@ -55,20 +73,38 @@ export function surface(mat, opts) {
         vec3 objectNormal = normalize(bbRight * position.x * .5 + vec3(0., (position.y - 4.4) * .4, 0.) + bbTo * .8);`)
       .replace('#include <begin_vertex>', 'vec3 transformed = bbRight * position.x + vec3(0., position.y, 0.);');
     let f = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWp; uniform float uTime, uReflY, uReflOn; uniform vec3 uSun, uSunView, uUpView; uniform sampler2D uRefl, uSea; uniform mat4 uReflMat, uSeaMat; uniform float uSeaOn, uLive; uniform sampler2D uBake; uniform vec2 uShadowAt;${water ? 'varying float vDepth;' : ''}
-      ${NOISE}`);
+      varying vec3 vWp; uniform float uTime, uReflY, uReflOn; uniform vec3 uSun, uSunView, uUpView; uniform sampler2D uRefl, uSea; uniform mat4 uReflMat, uSeaMat; uniform float uSeaOn, uLive; uniform sampler2D uBake, uLots; uniform vec2 uShadowAt; uniform vec3 uHead, uHeadDir; uniform float uBeam, uTail, uFloor, uLamp, uGlow, uPuddle, uDamp, uRain;${water ? 'varying float vDepth;' : ''}
+      ${NOISE}${HAZE}`);
     const add = (chunk, code) => { f = f.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`); };
+    // bk: what bake.js knows about this spot. inside: under a tunnel roof, where no daylight comes
+    add('clipping_planes_fragment', `vec3 bk = texture2D(uBake, vWp.xz / 1900. + .5).rgb; float inside = ${open ? '0.' : '1. - smoothstep(.06, .24, bk.b)'}, damp = uDamp * (1. - inside);`);
+    add('roughnessmap_fragment', 'roughnessFactor *= 1. - .42 * damp;');
+    if (glow) add('emissivemap_fragment', 'totalEmissiveRadiance *= uGlow;');
     if (macro) add('map_fragment', `{
       vec2 q = vec2(vWp.x + vWp.y * .73, vWp.z - vWp.y * .61);
       float big = fbm(q * .031), mid = fbm(q * .27 + 9.);
       diffuseColor.rgb *= 1. + ${macro.toFixed(3)} * ((big - .47) * 2.4 + (mid - .47) * 1.3);
       diffuseColor.rgb *= mix(vec3(1.), vec3(1.06, .99, .88), smoothstep(.4, .7, fbm(q * .06 + 31.)) * ${(macro * 1.4).toFixed(3)});
     }`);
+    if (lots) add('color_fragment', `{
+      vec2 w = vWp.xz; vec3 lot = texture2D(uLots, w / 1900. + .5).rgb; float n = fbm(w * .55 + 3.), m = fbm(w * .09 + 17.);
+      float paved = smoothstep(.36, .6, lot.r + (n - .47) * .55), tar = smoothstep(.3, .7, lot.g);
+      vec2 j = abs(fract(w / 3.6) - .5); float joint = smoothstep(.486, .497, max(j.x, j.y)) * (1. - tar), crack = smoothstep(.035, .0, abs(vnoise(w * .42 + n * 1.6) - .5)) * smoothstep(.45, .6, m);
+      vec3 slab = mix(vec3(.235, .222, .198), vec3(.1, .098, .095), tar) * (.62 + .8 * n) * (.75 + .5 * m);
+      slab *= 1. - .5 * joint - .45 * crack; slab = mix(slab, vec3(.05, .046, .04), smoothstep(.6, .78, fbm(w * .21 + 40.)) * .5);
+      diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., .7, smoothstep(.06, .36, lot.r)), slab, paved);
+    }`);
     if (wet) f = f.replace('#include <map_fragment>', `#include <map_fragment>
-      float puddle = smoothstep(${(0.72 - wet * 0.3).toFixed(3)}, ${(0.78 - wet * 0.3).toFixed(3)}, fbm(vWp.xz * vec2(.085, .07) + 3.) + .05 * vnoise(vWp.xz * 2.3));
-      diffuseColor.rgb *= 1. - .45 * puddle;`);
+      float puddle = (1. - inside) * smoothstep(${(0.72 - wet * 0.3).toFixed(3)}, ${(0.79 - wet * 0.3).toFixed(3)}, fbm(vWp.xz * vec2(.17, .14) + 3.) * .72 + fbm(vWp.xz * .035 + 11.) * .36 + .07 * vnoise(vWp.xz * 1.7) - .05 + uPuddle);
+      vec2 ring = vec2(0.); // where drops land
+      if (uRain > 0. && puddle + damp > .3) for (int i = 0; i < 2; i++) {
+        vec2 c = vWp.xz * (i == 0 ? 2.1 : 3.3) + float(i) * 7.3, id = floor(c), at = vec2(hash21(id), hash21(id + 9.)) * .5 + .25, d = fract(c) - at;
+        float t = fract(uTime * 1.25 + hash21(id + 3.)), r = length(d), w = sin(clamp((r - t * .42) * 46., -3.14, 3.14)) * (1. - t) * smoothstep(.45, .3, r);
+        ring += d / max(r, .02) * w * uRain;
+      }
+      diffuseColor.rgb *= (1. - .45 * puddle) * (1. - .3 * damp);`);
     if (wet) add('roughnessmap_fragment', 'roughnessFactor = mix(roughnessFactor, .05, puddle);');
-    if (wet) add('normal_fragment_maps', 'normal = normalize(mix(normal, uUpView, puddle * .96));');
+    if (wet) add('normal_fragment_maps', 'normal = normalize(mix(normal, uUpView, max(puddle * .96, damp * .45)) + (viewMatrix * vec4(ring.x, 0., ring.y, 0.)).xyz * .22);');
     if (water) {
       f = f.replace('#include <map_fragment>', `#include <map_fragment>
         float foam = smoothstep(.55, .0, vDepth + .35 * vnoise(vWp.xz * .55 + uTime * .3) - .1 * sin(uTime * .8 + vWp.x * .05)) * smoothstep(.35, .6, vnoise(vWp.xz * 1.7 - uTime * .2));
@@ -76,12 +112,22 @@ export function surface(mat, opts) {
         diffuseColor.a = max(foam, mix(.28, .97, smoothstep(0., 4.5, vDepth)));`);
       add('roughnessmap_fragment', 'roughnessFactor = mix(.12, .8, foam);');
     }
-    if (bake) add('lights_fragment_end', `{
-      vec3 bk = texture2D(uBake, vWp.xz / 1900. + .5).rgb;
-      float sun = mix(1., bk.r, mix(1., smoothstep(58., 80., distance(vWp.xz, uShadowAt)), uLive));
+    add('lights_fragment_end', `{
+      ${bake ? `float sun = mix(1., bk.r, mix(1., smoothstep(58., 80., distance(vWp.xz, uShadowAt)), uLive));
       reflectedLight.directDiffuse *= sun; reflectedLight.directSpecular *= sun;
-      reflectedLight.indirectDiffuse *= mix(.5, 1., bk.b);
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .62, .26) * bk.g * .55;
+      reflectedLight.indirectDiffuse *= mix(.5, 1., bk.b);` : ''}
+      float day = 1. - inside;
+      reflectedLight.directDiffuse *= day; reflectedLight.directSpecular *= day; reflectedLight.indirectDiffuse *= mix(.13, 1., day); reflectedLight.indirectSpecular *= mix(.05, 1., day);
+      float up = dot(normal, uUpView), high = vWp.y - uFloor;
+      reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1., .63, .3) * bk.g * mix(uLamp * exp(-max(high - 5., 0.) * .35), 2.6, inside) * mix(.55, 1., max(up, 0.));
+      if (uBeam + uTail > 0.) {
+        vec3 to = vWp - uHead; float ahead = dot(to, uHeadDir), off = length(to - uHeadDir * ahead - vec3(0., to.y, 0.));
+        float face = mix(.3, 1., max(dot(normal, -normalize((viewMatrix * vec4(to, 0.)).xyz)), 0.));
+        float cone = smoothstep(1., .25, off / (1.1 + ahead * .36)) * smoothstep(.2, 3.5, ahead) * smoothstep(62., 14., ahead) * smoothstep(2.6, -.1, to.y - ahead * .02) / (1. + ahead * .045);
+        reflectedLight.directDiffuse += material.diffuseColor * vec3(1., .9, .72) * cone * face * uBeam * 9.;
+        float back = -ahead - 4.3; // the rear lights are this far behind the front ones
+        reflectedLight.directDiffuse += material.diffuseColor * vec3(1., .07, .035) * uTail * 2.2 * smoothstep(-.25, .6, back) * exp(-(back * back * .2 + off * off * .42)) * smoothstep(1.6, 0., to.y);
+      }
     }`);
     const last = (code) => { f = f.replace('#include <opaque_fragment>', `${code}\n#include <opaque_fragment>`); };
     if (sss) last(`{
@@ -100,9 +146,11 @@ export function surface(mat, opts) {
       float level = 1. - smoothstep(.1, .55, abs(vWp.y - uReflY)); // only true where the road is level with the mirror
       float f = schlick(dot(uUpView, normalize(vViewPosition)), .04) * level * uReflOn;
       // puddles are mirrors with a faint ripple; damp tarmac only smears what is above it
-      vec3 sharp = texture2D(uRefl, at + (vec2(vnoise(vWp.xz * 5. + uTime * .7), vnoise(vWp.zx * 5. - uTime * .6)) - .5) * .005).rgb;
-      vec3 blur = (texture2D(uRefl, at + vec2(0., .012)).rgb + texture2D(uRefl, at + vec2(.006, .035)).rgb + texture2D(uRefl, at + vec2(-.006, .065)).rgb + texture2D(uRefl, at + vec2(0., .1)).rgb) * .25;
-      outgoingLight = mix(outgoingLight, min(mix(blur, sharp, puddle), vec3(4.)), clamp(f * mix(.4, 1.35, puddle), 0., .88));
+      vec3 sharp = texture2D(uRefl, at + (vec2(vnoise(vWp.xz * 5. + uTime * .7), vnoise(vWp.zx * 5. - uTime * .6)) - .5) * .005 + ring * .02).rgb;
+      float j = hash21(gl_FragCoord.xy); vec3 blur = vec3(0.); // a different stretch for every pixel, so lamps smear instead of showing four times over
+      for (int i = 0; i < 4; i++) { float q = (float(i) + j) * .25; blur += min(texture2D(uRefl, at + vec2((fract(j * 7.3 + float(i) * .38) - .5) * .03 * q, .004 + q * .13)).rgb, vec3(3.)); }
+      blur *= .25;
+      outgoingLight = mix(outgoingLight, min(mix(blur, sharp, puddle), vec3(4.)), clamp(f * mix(.22 + .7 * damp, 1.05, puddle) * mix(1., .45, inside), 0., mix(.5, .72, puddle)));
     }`);
     if (water) last(`{
       vec3 V = normalize(vViewPosition);
@@ -120,8 +168,27 @@ export function surface(mat, opts) {
         outgoingLight += diffuseColor.rgb * vec3(1., .86, .6) * caustic((vWp.xz + vWp.y * .8) * .85, uTime * .9) * face * .55 * exp(under * .13);
       }
     }`);
+    // haze goes in before tone mapping, so both graphics settings fade into the same colour; tall things stay clearer
+    f = f.replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', `
+      #ifdef USE_FOG
+        float fogged = (1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)) * mix(1., .6, smoothstep(8., 90., vWp.y));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(vWp - cameraPosition) * mix(1., .25, inside), fogged);
+      #endif
+      #include <tonemapping_fragment>`);
+    if (fold) { // read every map through foldTex
+      f = f.replace('void main() {', `vec4 foldTex(sampler2D s, vec2 uv) {
+        vec2 dx = dFdx(uv), dy = dFdy(uv), size = vec2(${fold.map((v) => v.toFixed(6)).join(', ')});
+        if (uv.y < 0.) return textureGrad(s, uv + vec2(0., 2.), dx, dy);
+        vec2 id = floor(uv / 64.), edge = clamp((abs(dx) + abs(dy)) * .5, .004, .5), t = clamp(fract(uv), edge, 1. - edge); // stay clear of the neighbouring tile
+        return textureGrad(s, vec2(id.x + t.x, 0.) * size + vec2(0., 1. - (id.y + ${foldAt.toFixed(1)} + 1. - t.y) * size.y), dx * size, dy * size);
+      }
+      void main() {`);
+      for (const c of ['map_fragment', 'normal_fragment_maps', 'roughnessmap_fragment', 'emissivemap_fragment']) f = f.replace(`#include <${c}>`, THREE.ShaderChunk[c].replace(/texture2D\( (\w+), (\w+) \)/g, 'foldTex($1, $2)'));
+    }
     s.fragmentShader = f;
   };
   mat.customProgramCacheKey = () => `nfs${JSON.stringify(opts)}`;
   return mat;
 }
+// Car paint: parked, moving, all of it
+export const carPaint = (more) => surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.25, ...more }), { rim: 0.5 });

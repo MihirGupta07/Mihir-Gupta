@@ -31,7 +31,7 @@ function dress(source) {
     if (!o.isMesh) return;
     const m = o.material, k = m.name, part = o.name.split('_')[0];
     if (k === 'lamp') { o.material = lamps[part] = make.lamp(m); if (/tail/.test(part)) o.material.emissive.set('#ff4a30'); } // each lamp lights on its own
-    else o.material = shared[k] ??= make[k](m);
+    else o.material = shared[k] ??= k === 'paint' ? make[k](m) : surface(make[k](m), {});
     o.castShadow = !/glass/.test(k);
   });
   return { body: ['body', 'headL', 'headR', 'tailL', 'tailR'].map(P).filter(Boolean), wheels: HUBS.map((_, i) => P(`wheel${i}`)), calipers: HUBS.map((_, i) => P(`caliper${i}`)), lite: P('lite'), liteWheels: HUBS.map((_, i) => P(`liteWheel${i}`)), lamps };
