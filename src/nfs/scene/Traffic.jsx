@@ -34,12 +34,13 @@ function wheelGeo() {
 const M = new THREE.Matrix4(), N = new THREE.Matrix4(), W = new THREE.Matrix4(), ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = (v, m) => Math.min(m, Math.max(-m, v));
 // The body rides on springs: it dips under braking, squats when it pulls away, leans out of a corner and trembles a little at speed
 function ride(v, dt, t) {
-  const r = (v.ride ??= { v: v.v, yaw: v.yaw, turn: 0, pitch: 0, roll: 0, steer: 0, x: v.x, z: v.z }), jump = Math.hypot(v.x - r.x, v.z - r.z) > 6 || dt < 1e-4;
+  const r = (v.ride ??= { v: v.v, yaw: v.yaw, turn: 0, pitch: 0, roll: 0, steer: 0, slope: 0, x: v.x, y: v.y, z: v.z }), far = Math.hypot(v.x - r.x, v.z - r.z), jump = far > 6 || dt < 1e-4;
   if (!jump) {
     const push = (v.v - r.v) / dt, rate = Math.atan2(Math.sin(v.yaw - r.yaw), Math.cos(v.yaw - r.yaw)) / dt;
     r.pitch = ease(r.pitch, clamp(-push * 0.006, 0.032), 6, dt); r.roll = ease(r.roll, clamp(rate * v.v * 0.006, 0.05), 6, dt); r.steer = ease(r.steer, clamp((rate * v.L * 0.62) / Math.max(v.v, 1.5), 0.55), 9, dt); r.turn += v.v * dt;
+    if (far > 0.02) r.slope = ease(r.slope, clamp(Math.atan2(r.y - v.y, far), 0.2), 10, dt); // nose up when the road climbs
   }
-  r.v = v.v; r.yaw = v.yaw; r.x = v.x; r.z = v.z; r.bob = Math.sin(t * 9 + v.id * 2) * 0.004 * Math.min(1, v.v / 12); return r;
+  r.v = v.v; r.yaw = v.yaw; r.x = v.x; r.y = v.y; r.z = v.z; r.bob = Math.sin(t * 9 + v.id * 2) * 0.004 * Math.min(1, v.v / 12); return r;
 }
 export function Traffic({ count }) {
   const pools = useRef(), lamps = useRef(), pool = useMemo(spill, []);
@@ -51,10 +52,10 @@ export function Traffic({ count }) {
     const beam = U.uBeam.value * 0.1, tail = 0.12 + U.uBeam.value * 0.3, flash = clock.elapsedTime % 0.8 < 0.42, L = lamps.current, P = pools.current, T = wheels.current, dt = Math.min(raw, 0.05); let n = 0, q = 0, w = 0;
     body.begin();
     for (const v of rig.traffic) {
-      const f = FLEET[v.kind], on = v.knock > 0 ? 0 : v.v * v.idle, x = v.x + Math.sin(v.yaw) * on, z = v.z + Math.cos(v.yaw) * on, r = ride(v, dt, clock.elapsedTime), m = N.copy(compose(x, v.y + r.bob, z, v.yaw, 1, r.pitch, r.roll)); // idle: time since it last moved
+      const f = FLEET[v.kind], on = v.knock > 0 ? 0 : v.v * v.idle, x = v.x + Math.sin(v.yaw) * on, z = v.z + Math.cos(v.yaw) * on, r = ride(v, dt, clock.elapsedTime), m = N.copy(compose(x, v.y + r.bob, z, v.yaw, 1, r.slope + r.pitch, r.roll)); // idle: time since it last moved
       const far = (v.x - camera.position.x) ** 2 + (v.z - camera.position.z) ** 2 > (NEAR * 1.4) ** 2, [lx, ly, lf, lb, by = ly] = f.lamps, hazard = v.daze > 0;
       body.put(far ? `${v.kind} far` : v.kind, m, OWN[v.kind] ?? PAINT[Math.floor(v.tint * PAINT.length)]);
-      if (!far) f.wheels.forEach(([wx, wr, wz, ww], i) => { for (const s of [-1, 1]) { W.copy(compose(x, v.y, z, v.yaw)).multiply(M.makeTranslation(s * wx, wr, wz)).multiply(M.makeRotationY((s < 0 ? Math.PI : 0) + (i ? 0 : r.steer))).multiply(M.makeRotationX((s * r.turn) / wr)).multiply(M.makeScale(ww, wr, wr)); T.setMatrixAt(w++, W); } });
+      if (!far) f.wheels.forEach(([wx, wr, wz, ww], i) => { for (const s of [-1, 1]) { W.copy(compose(x, v.y, z, v.yaw, 1, r.slope)).multiply(M.makeTranslation(s * wx, wr, wz)).multiply(M.makeRotationY((s < 0 ? Math.PI : 0) + (i ? 0 : r.steer))).multiply(M.makeRotationX((s * r.turn) / wr)).multiply(M.makeScale(ww, wr, wr)); T.setMatrixAt(w++, W); } });
       P.setMatrixAt(q, m); P.setColorAt(q++, tone.setRGB(beam, v.stop ? tail : tail * 0.25, 0));
       for (const side of [-1, 1]) for (const back of [false, true]) { // x is to the left of the driver
         L.setMatrixAt(n, M.makeTranslation(side * lx, back ? by : ly, back ? -lb : lf).premultiply(m));

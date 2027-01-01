@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { PROJECTS, PERSONAL_INFO } from '@/data/constants';
 import {
-  roads, land, lamps, boards, signals, NODES, adj, pointOnEdge, PLACES, PLAZA, WATER_Y, waterMask,
-  districtAt, greenNS, amber, rng, kerbGap,
+  roads, land, lamps, boards, masts, PLACES, PLAZA, WATER_Y, waterMask,
+  districtAt, greenNS, amber, rng,
 } from '../city';
 import { Builder } from './build';
-import { buildRoads } from './roads';
+import { buildRoads, SOIL } from './roads';
 import { buildAll } from './buildings';
 import { TRIMS, SHEET_H, FRONT } from './kit';
 import { surface, carPaint, U } from './shading';
@@ -41,12 +41,11 @@ const GRID = 320, PART = 40, LEVELS = [[1, 0, 0], [2, 0.3, 330], [8, 1, 620]]; /
 function terrain(mat) {
   const N = GRID, S = 1900, g = new THREE.PlaneGeometry(S, S, N, N).rotateX(-Math.PI / 2), p = g.attributes.position;
   const col = new Float32Array(p.count * 3), c = new THREE.Color(), R = rng(4);
-  const tone = { downtown: '#8d867a', industrial: '#8b7b62', rosewood: '#8a8248', camden: '#a59a6c', highway: '#8f8450' };
   const sand = new THREE.Color('#d6bf8e'), rock = new THREE.Color('#7d6f56');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), y = land(x, z);
     p.setY(i, y);
-    c.set(tone[Math.max(Math.abs(x), -z) > 660 ? 'rosewood' : districtAt(x, z)]);
+    c.set(SOIL[Math.max(Math.abs(x), -z) > 660 ? 'rosewood' : districtAt(x, z)]);
     if (y < 1 && z > 380) c.lerp(sand, Math.min(1, waterMask(x, z) * 6 + THREE.MathUtils.smoothstep(z, 540, 600)));
     c.lerp(rock, THREE.MathUtils.smoothstep(y, 30, 90)).multiplyScalar(0.9 + R() * 0.18);
     c.toArray(col, i * 3);
@@ -95,6 +94,7 @@ export function Ground({ blades }) {
       [B.paint.geo(), surface(std({ vertexColors: true, roughness: 0.62, ...layer(9) }), { wet: 0.5, bake: 1 })],
       [B.decal.geo(), surface(std({ map: wear(), vertexColors: true, transparent: true, depthWrite: false, ...layer(11) }), { wet: 0.5, bake: 1 }), false, 140],
       [B.conc.geo(), surface(std({ map: concT, vertexColors: true, side: THREE.DoubleSide, ...rough }), { macro: 0.35, caustic: 1 }), true],
+      [B.bank.geo(), soilMat], // the lawn itself, so that it runs on without a seam
       [B.mound.geo(), surface(std({ map: soil, vertexColors: true, side: THREE.DoubleSide }), { macro: 0.5, open: 1 }), true],
       [B.prop.geo(), std({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, metalness: 0.2 }), true, 340],
       [B.sign.geo(), std({ map: roadSigns(), roughness: 0.55, emissive: '#ffffff', emissiveMap: roadSigns(), emissiveIntensity: 0.18 }), false, 340],
@@ -200,7 +200,7 @@ function Props({ mats, reach }) {
     });
     for (const p of props) {
       const v = Math.floor(p.seed * LOOKS); p.near = ids[`${p.t}${v}near`]; p.far = ids[`${p.t}${v}far`]; p.slots = [-1, -1, -1, -1];
-      p.m = compose(p.x, p.y, p.z, p.yaw, p.s).clone(); p.see = KINDS[p.t].see ?? 125;
+      p.m = compose(p.x, p.y, p.z, p.yaw, p.s, p.pitch, p.roll).clone(); p.see = KINDS[p.t].see ?? 125;
       const f = (p.seed * 977) % 1; p.col = PARKED.includes(p.t) ? CARS[Math.floor(f * CARS.length)] : new THREE.Color().setScalar(0.78 + f * 0.3);
     }
     return batches;
@@ -209,7 +209,7 @@ function Props({ mats, reach }) {
   useFrame(({ camera }, dt) => {
     for (const p of rig.loose) { // knocked flying; back in place once you have gone
       const l = p.loose; l.t += dt;
-      if (l.t > 12 && Math.hypot(p.x - rig.car.x, p.z - rig.car.z) > 110) { p.loose = null; rig.loose.delete(p); p.m.copy(compose(p.x, p.y, p.z, p.yaw, p.s)); last.current.x = 1e6; continue; }
+      if (l.t > 12 && Math.hypot(p.x - rig.car.x, p.z - rig.car.z) > 110) { p.loose = null; rig.loose.delete(p); p.m.copy(compose(p.x, p.y, p.z, p.yaw, p.s, p.pitch, p.roll)); last.current.x = 1e6; continue; }
       if (l.done) continue;
       l.vy -= 15 * dt; l.y += l.vy * dt; l.x += l.vx * dt; l.z += l.vz * dt; l.tip = Math.min(1.5, l.tip + l.spin * dt);
       if (l.y < p.y) { l.y = p.y; l.vy = Math.abs(l.vy) > 1.6 ? -l.vy * 0.35 : 0; const k = Math.exp(-5 * dt); l.vx *= k; l.vz *= k; if (l.t > 0.6 && Math.hypot(l.vx, l.vz) < 0.25 && l.tip >= 1.5) l.done = true; }
@@ -342,17 +342,9 @@ const lensAt = (l) => compose(l.x, l.y, l.z, l.yaw);
 export function Signals() {
   const ref = useRef(), last = useRef('');
   const g = useMemo(() => {
-    const masts = [], lens = [];
-    for (const k of signals) for (const e of adj[k]) { // one per approach, on the far side of the junction if there is a kerb to stand on
-      const p = pointOnEdge(e, k, 13), q = roads[e.road], dx = -p.tx, dz = -p.tz, rx = -dz, rz = dx, [nx, nz] = NODES[k], off = q.hw + 1.5;
-      let x = nx + dx * 11 + rx * off, z = nz + dz * 11 + rz * off;
-      if (kerbGap(x, z) < 0.7) { x = p.x + rx * off; z = p.z + rz * off; }
-      const m = { x, z, yaw: Math.atan2(-dx, -dz), ns: Math.abs(dz) > Math.abs(dx) };
-      masts.push(m);
-      for (let i = 0; i < 3; i++) lens.push({ x: m.x - rx * 4.6 - dx * 0.2, z: m.z - rz * 4.6 - dz * 0.2, y: 6.5 - i * 0.42, yaw: m.yaw, i, ns: m.ns });
-    }
+    const lens = masts.flatMap((m) => [0, 1, 2].map((i) => ({ x: m.x - m.rx * 4.6 - m.dx * 0.2, z: m.z - m.rz * 4.6 - m.dz * 0.2, y: 6.5 - i * 0.42, yaw: m.yaw, i, ns: m.ns })));
     const b = new Builder(); b.box({ x: 0, y: 0, z: 0, w: 0.2, d: 0.2, h: 6.9 }); b.box({ x: 2.4, y: 6.75, z: 0, w: 5, d: 0.14, h: 0.14 }); b.box({ x: 4.6, y: 5.4, z: 0, w: 0.5, d: 0.3, h: 1.4 });
-    return { masts, lens, mast: b.geo(), disc: new THREE.CircleGeometry(0.17, 12), mm: std({ color: '#3b3a35' }), lm: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
+    return { lens, mast: b.geo(), disc: new THREE.CircleGeometry(0.17, 12), mm: std({ color: '#3b3a35' }), lm: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
   }, []);
   useFrame(() => {
     const ns = greenNS(rig.time), am = amber(rig.time), key = `${ns}${am}`;
@@ -361,7 +353,7 @@ export function Signals() {
     g.lens.forEach((l, i) => { const go = l.ns === ns; ref.current.setColorAt(i, l.i === 0 && !go ? LENS.r : l.i === 1 && go && am ? LENS.a : l.i === 2 && go && !am ? LENS.g : LENS.off); });
     ref.current.instanceColor.needsUpdate = true;
   });
-  return <><Inst items={g.masts} geometry={g.mast} material={g.mm} at={mastAt} /><Inst meshRef={ref} items={g.lens} geometry={g.disc} material={g.lm} at={lensAt} cast={false} /></>;
+  return <><Inst items={masts} geometry={g.mast} material={g.mm} at={mastAt} /><Inst meshRef={ref} items={g.lens} geometry={g.disc} material={g.lm} at={lensAt} cast={false} /></>;
 }
 
 // ---------- one-offs: plaza, suspension bridge, harbour cranes, roadside posters ----------

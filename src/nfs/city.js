@@ -293,11 +293,13 @@ export function paving(x, z, y, hits = roadsNear(x, z)) {
   }
   return p;
 }
-// Height of the ground beside a road: fillet, driveway, pavement, or the verge falling away
+// Height of the ground beside a road: fillet, driveway, pavement, or the bank falling away from it, exactly as roads.js draws it
+export const BANK = [1.6, 0.42], SHOULDER = [1.8, 0.3]; // metres out, metres down: past a pavement, and along a road without one
 function beside(p, land) {
   const { near: h, f, gap } = p, out = gap - h.walk;
   const top = h.y + (h.walk > 0 ? KERB * smooth(0, 0.9, f) * smooth(0, 1, h.walk) : 0);
-  return top + (land - top) * smooth(0, 1.6, out);
+  const [wide, drop] = h.walk > 0.5 ? BANK : SHOULDER;
+  return out <= 0 ? top : out < wide ? Math.max(land, top - (drop * out) / wide) : land;
 }
 
 // ---------- car parks: flat and sloping plates you can drive on ----------
@@ -334,7 +336,7 @@ export function ground(x, z, yRef) {
   return g;
 }
 
-const walled = (h) => h.lift > RAIL_LIFT || h.tunnel || h.road.rail;
+const walled = (h) => h.tunnel || h.road.rail || Math.max(h.road.samples[h.i].lift, h.road.samples[h.i + 1].lift) > RAIL_LIFT; // from the first stretch that rises, as it is drawn
 // Is the edge of road `r` at this point open because another road joins there?
 export function joins(r, x, z, y) {
   return roadsNear(x, z).some((h) => h.road !== r && h.dist < h.road.hw + 1.5 && Math.abs(h.y - y) < 1.6);
@@ -351,7 +353,7 @@ export function walls(x, z, y, radius, hit) {
       if (d > 0 && !joins(h.road, x + nx * (hw - lat), z + nz * (hw - lat), h.y)) hit(-nx, -nz, d);
     } else if (y > h.y - 3.8 && y < h.y + 2) {
       const d = hw + thick + radius - lat;
-      if (d > 0 && !joins(h.road, x + nx * (hw - lat), z + nz * (hw - lat), h.y)) hit(nx, nz, d);
+      if (d > 0 && (y < h.y - 0.9 || !joins(h.road, x + nx * (hw - lat), z + nz * (hw - lat), h.y))) hit(nx, nz, d); // from well below, the side of the road is a wall even where another road joins it on top
     }
   }
 }
@@ -729,6 +731,12 @@ addSolid(fountain);
 
 // Signals: where four city roads meet. Phase: which axis has green.
 export const signals = Object.keys(NODES).filter((k) => k[0] === 'g' && adj[k].length >= 4);
+export const masts = signals.flatMap((k) => adj[k].map((e) => { // one per approach, on the far side of the junction if there is a kerb to stand on. r: to the right of whoever is waiting
+  const p = pointOnEdge(e, k, 13), dx = -p.tx, dz = -p.tz, rx = -dz, rz = dx, [nx, nz] = NODES[k], off = roads[e.road].hw + 1.5;
+  let x = nx + dx * 11 + rx * off, z = nz + dz * 11 + rz * off;
+  if (kerbGap(x, z) < 0.7) { x = p.x + rx * off; z = p.z + rz * off; }
+  return { x, z, dx, dz, rx, rz, yaw: Math.atan2(-dx, -dz), ns: Math.abs(dz) > Math.abs(dx) };
+}));
 export const greenNS = (time) => time % 18 < 9;
 export const amber = (time) => time % 9 > 7.4;
 /** how far along edge e from node k you are before you are clear of the junction */

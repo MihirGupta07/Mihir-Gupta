@@ -349,3 +349,15 @@ F while driving, or Performance Panel in Options. Off at first, and nothing is m
 - **The verdict** (`verdict` in `perf.js`) is Smooth from about 54 a second. Otherwise it names what is busy, or a frame cap: a 30 Hz screen, or a phone saving power.
 
 Measured by `Meter` in `scene/Game.jsx`, shown by `ui/Perf.jsx`. Check: `node scripts/test-nfs-perf.mjs`.
+
+## 23. Standing on the ground
+
+- **The car's lean** was mirrored: on a cross-slope it tipped towards the hill, so one side dug in and the other hung in the air. `c.roll` in `physics.js` is for the eye only, so handling has not changed.
+- **Parked vehicles and wide props** lean with the ground under their corners (`seat` in `dressing.js`). Tall things stay upright. A car with one end up on the pavement is rolled back off it if there is room, and left out if there is none.
+- **The bank beside a pavement** is 1.6 m wide (it was a 0.9 m ramp of gravel) and drawn with the lawn's own material. `BANK` and `SHOULDER` in `city.js` give its shape to both the drawing and the physics, so wheels touch what you see.
+- **Traffic** follows the slope of the road.
+- **Solid now:** the walls beside tunnel mouths, the whole gasholder, loading platforms, shed offices, porches, stoops, lift shafts, shop columns, petrol pumps, pole signs, planters, the steps of the two halls, traffic lights, the hut by the radio mast, the foot of the water tower, the buffer stop, the cushions at the ends of the motorway barrier, and ramp walls from where they start. They are listed in `PARTS` in `dressing.js`: change a building's shape in `scene/buildings.js` and its entry has to follow. They are added after everything is placed, so the layout of the city is the same.
+
+Still only for show: the thin posts of road signs, and slivers of wall a few centimetres wide where ramps join.
+
+Check: `node scripts/test-nfs-ground.mjs`.

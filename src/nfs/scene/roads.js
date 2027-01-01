@@ -1,8 +1,9 @@
 // Everything you drive on, built from the road graph in city.js: tarmac, kerbs, markings, barriers, decks, signs, tracks, car park.
 // No DOM and no React, so Node can check it.
 import {
-  roads, railway, roadsNear, paving, land, joins, pointOnEdge, solids, caps, decks, GARAGE, RINGS, NODES, adj, PLACES, KERB, RAIL_LIFT, waterMask, kerbGap, rng, districtAt, front, reach,
+  BANK, SHOULDER, roads, railway, roadsNear, paving, land, joins, pointOnEdge, solids, caps, decks, GARAGE, RINGS, NODES, adj, PLACES, KERB, RAIL_LIFT, waterMask, kerbGap, rng, districtAt, front, reach,
 } from '../city.js';
+import { Color } from 'three';
 import { HASH } from './kit.js';
 import { Builder } from './build.js';
 
@@ -38,10 +39,12 @@ function lay(b, poly, dy, size, col) { // flat polygon, facing up, textured from
   }
 }
 const WHITE = [0.86, 0.84, 0.76], STONE = [1.12, 1.1, 1.04], GRAVEL = [0.66, 0.6, 0.5];
+export const SOIL = { downtown: '#8d867a', industrial: '#8b7b62', rosewood: '#8a8248', camden: '#a59a6c', highway: '#8f8450' }; // what the ground looks like in each part of town
+const TURF = Object.fromEntries(Object.entries(SOIL).map(([k, c]) => [k, new Color(c).toArray()]));
 
 export function buildRoads() {
-  const B = Object.fromEntries(['road', 'walk', 'conc', 'patch', 'paint', 'mound', 'glow', 'prop', 'sign', 'decal'].map((k) => [k, new Builder()]));
-  const { road, walk, conc, patch, paint, mound, glow, prop, sign, decal } = B, R = rng(404);
+  const B = Object.fromEntries(['road', 'walk', 'conc', 'patch', 'paint', 'mound', 'bank', 'glow', 'prop', 'sign', 'decal'].map((k) => [k, new Builder()]));
+  const { road, walk, conc, patch, paint, mound, bank, glow, prop, sign, decal } = B, R = rng(404);
   const box = (b, x, y, z, w, d, h, yaw, col, o = {}) => b.box({ x, y, z, w, d, h, yaw }, { col, ...o });
   const ribbon = (b, A, C, o1, y1, o2, y2, col, uv) => { // strip between two offsets, facing up or outwards
     const q = [V(A, o1, y1), V(C, o1, y1), V(C, o2, y2), V(A, o2, y2)];
@@ -55,7 +58,7 @@ export function buildRoads() {
     if (inside.length > 2 && inside.some((c) => c.f < -0.12)) lay(patch, inside, 0.004, 5);
     if (out.length < 3) return;
     if (!raised) { lay(conc, out, 0, 4, GRAVEL); return; }
-    if (drop) { lay(conc, out, KERB, 4, GRAVEL); return; }
+    if (drop) { const [x, , z] = out[0].p; lay(bank, out, KERB, 9, TURF[districtAt(x, z)]); return; } // the bank down to the lawn, in the colour of the ground there
     const slab = cut(out, 'f', 1, 0.28).poly, stone = cut(out, 'f', -1, -0.28).poly;
     if (slab.length > 2) lay(walk, slab, KERB, 3);
     if (stone.length > 2) lay(conc, stone, KERB, 3, STONE);
@@ -69,18 +72,18 @@ export function buildRoads() {
     const A = r.samples[i], C = r.samples[i + 1];
     if (A.lift > RAIL_LIFT || C.lift > RAIL_LIFT || A.tunnel || C.tunnel) continue;
     for (const sd of [-1, 1]) {
-      const raised = Math.min(A.walk, C.walk) > 0.5, m = V(A, sd * r.hw), wide = raised ? 0 : 1.8;
+      const raised = Math.min(A.walk, C.walk) > 0.5, m = V(A, sd * r.hw), wide = raised ? 0 : SHOULDER[0];
       const busy = roadsNear(m[0], m[2]).some((h) => h.road !== r && h.lift <= RAIL_LIFT && h.dist - h.road.hw < 12) || PLACES.some((p) => Math.hypot(p.roadX - m[0], p.roadZ - m[2]) < 22);
       const nu = busy ? 4 : 1, rows = busy ? [-0.1, 0.8, 2.2] : [-0.1];
       const at = (t, o, end) => { // o metres out from the edge of the tarmac
-        const w = wide || mix(A.walk, C.walk, t), off = Math.min(o, w) + (end ?? 0), x = mix(A.x - A.tz * sd * (r.hw + off), C.x - C.tz * sd * (r.hw + off), t), z = mix(A.z + A.tx * sd * (r.hw + off), C.z + C.tx * sd * (r.hw + off), t), y = mix(A.y, C.y, t), fall = end ? 0.42 : wide ? (Math.max(0, off) / w) * 0.3 : 0;
+        const w = wide || mix(A.walk, C.walk, t), off = Math.min(o, w) + (end ?? 0), x = mix(A.x - A.tz * sd * (r.hw + off), C.x - C.tz * sd * (r.hw + off), t), z = mix(A.z + A.tx * sd * (r.hw + off), C.z + C.tx * sd * (r.hw + off), t), y = mix(A.y, C.y, t), fall = end ? BANK[1] : wide ? (Math.max(0, off) / w) * SHOULDER[1] : 0;
         return busy ? corner(r, x, z, y, fall) : { p: [x, y - fall, z], f: off, n: 9 };
       };
       const stops = [...rows, 99];
       for (let u = 0; u < nu; u++) for (let k = 0; k < stops.length; k++) {
         const last = k === stops.length - 1;
         if (last && wide) continue;
-        const q = last ? [at(u / nu, 99), at((u + 1) / nu, 99), at((u + 1) / nu, 99, 0.9), at(u / nu, 99, 0.9)] : [at(u / nu, stops[k]), at((u + 1) / nu, stops[k]), at((u + 1) / nu, stops[k + 1]), at(u / nu, stops[k + 1])];
+        const q = last ? [at(u / nu, 99), at((u + 1) / nu, 99), at((u + 1) / nu, 99, BANK[0]), at(u / nu, 99, BANK[0])] : [at(u / nu, stops[k]), at((u + 1) / nu, stops[k]), at((u + 1) / nu, stops[k + 1]), at(u / nu, stops[k + 1])];
         const mine = busy ? cut(q, 'n').poly : q;
         if (mine.length > 2) pave(mine, raised, last);
       }

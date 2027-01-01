@@ -2,8 +2,8 @@
 // Pure data, like city.js. Repeated things follow rules (which road, which building); the scenes people stop at are placed by hand.
 // How each kind looks is in scene/props.js.
 import {
-  kerbside, GARAGE, decks, roads, railway, adj, edges, NODES, PLACES, placeById, PLAZA, solids, solidsNear, trees, lamps, boards, signals, pointOnEdge, canEnter,
-  roadsNear, districtAt, kerbGap, hypot, land, footing, openSpot, front, obstacle, waterMask, rng,
+  kerbside, GARAGE, decks, roads, railway, adj, edges, NODES, PLACES, placeById, PLAZA, solids, solidsNear, trees, lamps, boards, signals, masts, pointOnEdge, canEnter,
+  roadsNear, districtAt, kerbGap, hypot, land, ground, footing, openSpot, front, obstacle, waterMask, rng,
 } from './city.js';
 import { HASH, SHOPS } from './scene/kit.js';
 import './structures.js'; // before anything here is placed, so props keep clear of them
@@ -309,6 +309,56 @@ for (const b of solids) if (b.kind === 'crate') for (let i = 0; i < 2; i++) { co
     drop(pick(many), GARAGE.x + u, GARAGE.z + v, (v > 0 ? 0 : Math.PI) + (R() < 0.25 ? Math.PI : 0) + wob(0.03), decks[0].y0 + n * GARAGE.rise);
   }
 }
+
+// The parts of buildings that stand out past their walls, as drawn in scene/buildings.js. In the building's frame: x along the front, z out from the front wall, width, depth, height
+const tubs = (b, bay = 4.6) => { const B = b.w / Math.max(3, Math.round(b.w / bay) | 1); return [-1, 1].map((s) => [s * B * 0.95, 0.8, 1.3, 1.3, 0.9]); }; // plants either side of a lobby door
+const SIGN = (b, x, z) => [x, b.yard - z, 0.6, 0.6, 5], PARTS = {
+  shed: (b) => [[-b.w / 2 + 2.6, 0.6, 4, 1.2, 3.1]], // office beside the docks
+  brownstone: (b) => { const n = Math.max(2, Math.round(b.w / 5.8)), M = b.w / n; return Array.from({ length: n }, (_, q) => [(q + 0.5) * M - b.w / 2 + (q % 2 ? 1 : -1) * (M / 2 - 1.15), 1.1, 2.1, 2.2, 1.5]); }, // stoops
+  depot: (b) => [[0, 1.4, b.w, 2.8, 1.1], [0, -b.d - 1.4, b.w, 2.8, 1.1]], // platforms
+  house: (b, r) => { const wing = r(8) < 0.6, W = wing ? b.w * 0.66 : b.w, wide = r(8) < 0.35; return [[(wing ? ((r(10) < 0.5 ? -1 : 1) * (b.w - W)) / 2 : 0) + (wide ? 0 : (r(13) - 0.5) * (W - 4)), 0.95, wide ? W * 0.9 : 3.4, 1.9, 2.6]]; }, // porch
+  office: (b, r) => [...tubs(b), ...(r(10) > 0.4 ? [[-b.w / 2 - 0.9, -b.d / 2, 2, 4.4, b.h]] : [])], // lift shaft
+  hotel: (b) => tubs(b), tower: (b) => tubs(b), deco: (b, r) => (r(9) > 0.45 ? [] : tubs(b, 4)),
+  parking: (b) => [[b.w / 2 - 3, 0.2, 5.4, 3, b.h]], // stairs
+  diner: (b) => [[0, 0.7, 2.8, 1.5, 3.2], SIGN(b, -b.w / 2 + 1.4, 0.8)],
+  plaza: (b) => { const n = Math.round(b.w / 6.6); return [...Array.from({ length: n + 1 }, (_, i) => [(i / n - 0.5) * (b.w - 0.6), 2.4, 0.42, 0.42, 4.6]), [0, 10.6, b.w * 0.5, 1.2, 0.6], SIGN(b, b.w / 2 - 1.5, 1)]; }, // columns, a planter, the sign
+  gas: (b) => [SIGN(b, b.w / 2 - 1, 0.8), ...[-5, 5].map((x) => [x, 8.5, 0.9, 3.2, 5])], // pumps
+  dealer: (b) => [SIGN(b, -b.w / 2 + 1.4, 0.9)],
+};
+const part = (b, y, [x, z, w, d, h]) => { const [X, Z] = front(b, x, z); obstacle({ x: X, z: Z, w, d, h: h + 1, y: y - 1, yaw: b.yaw, kind: 'prop' }); };
+for (const b of solids) if (PARTS[b.use]) for (const q of PARTS[b.use](b, (n) => HASH(Math.floor(b.seed * 4294967295), n))) part(b, b.fy, q);
+for (const p of PLACES) if (['police', 'campus'].includes(p.look)) part({ x: p.bx, z: p.bz, d: p.d, yaw: p.yaw }, p.by, [0, 2, 30, 6.4, 0.75]); // steps and columns
+for (const p of PLACES) if (['tower', 'hq', 'lab', 'office'].includes(p.look)) for (const q of tubs(p, p.look === 'tower' ? 5.6 : 4.6)) part({ x: p.bx, z: p.bz, d: p.d, yaw: p.yaw }, p.by, q);
+for (const m of masts) obstacle({ x: m.x, z: m.z, w: 0.3, d: 0.3, h: 8, y: land(m.x, m.z) - 1, yaw: m.yaw, kind: 'prop' }); // traffic lights
+{ const e = railway.samples.at(-1); obstacle({ x: e.x, z: e.z, w: 3, d: 0.8, h: 1.9, y: e.y - 0.5, yaw: Math.atan2(e.tx, e.tz), kind: 'prop' }); } // the buffer stop
+railway.samples.forEach((p, i) => { // where the line leaves the ground: a car cannot follow it up, and would sink into the bank
+  const q = railway.samples[i + 1]; if (!q || p.lift < 0.3 === q.lift < 0.3) return;
+  const t = p.lift < 0.3 ? p : q; obstacle({ x: t.x, z: t.z, w: 5.2, d: 0.6, h: 2.5, y: t.y - 1, yaw: Math.atan2(t.tx, t.tz), kind: 'prop' });
+});
+for (const r of roads) if (r.kind === 'highway') r.samples.forEach((p, i) => { // the cushions where the central barrier starts and stops
+  if (p.med && !(r.samples[i - 1]?.med && r.samples[i + 1]?.med)) obstacle({ x: p.x, z: p.z, w: 0.7, d: 1.2, h: 1.5, y: p.y - 0.5, yaw: Math.atan2(p.tx, p.tz), kind: 'prop' });
+});
+for (const r of roads) r.samples.forEach((p, i) => { // the walls either side of a tunnel mouth, with their buttresses
+  const q = r.samples[i + 1]; if (!q || p.tunnel === q.tunnel) return;
+  const t = p.tunnel ? p : q; for (const s of [-1, 1]) obstacle({ x: t.x - t.tz * s * (r.hw + 4.8), z: t.z + t.tx * s * (r.hw + 4.8), w: 9.4, d: 2.3, h: 9.4, y: t.y - 1.5, yaw: Math.atan2(t.tx, t.tz), kind: 'prop' });
+});
+
+// Nothing stands level on a slope: whatever has a wide foot leans with the ground under its corners. Tall things stay upright.
+function seat(p, out = 0) { // out: metres moved along its own length first
+  const k = KINDS[p.t], [w, d] = k.hard ?? [k.long ?? k.r * 1.6, k.long ? 0.1 : k.r * 1.6], c = Math.cos(p.yaw), s = Math.sin(p.yaw), x = p.x + s * out, z = p.z + c * out, a = w * 0.42, b = d * 0.31;
+  const h = [[a, b], [a, -b], [-a, b], [-a, -b]].map(([u, v]) => ground(x + u * c + v * s, z - u * s + v * c, p.y + 0.6).y); // about where a car has its wheels
+  return { x, z, y: (h[0] + h[1] + h[2] + h[3]) / 4, pitch: Math.atan2(h[1] + h[3] - h[0] - h[2], 4 * b), roll: Math.atan2(h[0] + h[1] - h[2] - h[3], 4 * a) };
+}
+for (const p of props) {
+  const k = KINDS[p.t]; if (k.hard?.[2] > 4 || (k.r < 0.7 && !k.long) || Math.abs(p.y - footing(p.x, p.z)) > 0.01) continue; // tall, tiny, or on a roof or a deck
+  let q = seat(p);
+  if (['car', 'van'].includes(p.t) && Math.abs(q.pitch) > 0.05) for (const out of [0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2]) { // one end up on the pavement: roll it off, if there is room
+    const n = seat(p, out), end = Math.sign(out) * (k.hard[1] / 2), X = n.x + Math.sin(p.yaw) * end, Z = n.z + Math.cos(p.yaw) * end;
+    if (Math.abs(n.pitch) < Math.abs(q.pitch) * 0.6 && kerbGap(n.x, n.z) > kerbGap(p.x, p.z) && clearOf(X, Z, 0.95) && openSpot(X, Z, 0.9) && !props.some((o) => o !== p && Math.abs(o.x - X) < 6 && hypot(o.x - X, o.z - Z) < KINDS[o.t].r + 0.9)) { q = n; if (Math.abs(n.pitch) < 0.03) break; }
+  }
+  Object.assign(p, q);
+}
+for (let i = props.length - 1; i >= 0; i--) if (['car', 'van'].includes(props[i].t) && Math.abs(props[i].pitch ?? 0) > 0.1) props.splice(i, 1); // no room between the porch and the pavement: nobody parks like that
 
 // What the physics needs to know: hard things stop the car, soft ones are found through softNear() and fall over
 for (const p of props) {

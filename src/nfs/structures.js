@@ -5,7 +5,7 @@ import { roads, solids, solidsNear, trees, land, kerbGap, hypot, roadsNear, obst
 /** { t, x, y, z, yaw, seed, ... }; local +z is the front, or along the road for what crosses one */
 export const structures = [];
 const R = rng(4242);
-const leg = (s, x, z, w, h, d = w) => { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), X = s.x + x * c + z * n, Z = s.z - x * n + z * c, y = land(X, Z) - 1; obstacle({ x: X, z: Z, w, d, h: s.y - y + h, y, yaw: s.yaw, kind: 'none' }); };
+const leg = (s, x, z, w, h, d = w, turn = 0) => { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), X = s.x + x * c + z * n, Z = s.z - x * n + z * c, y = land(X, Z) - 1; obstacle({ x: X, z: Z, w, d, h: s.y - y + h, y, yaw: s.yaw + turn, kind: 'none' }); };
 const add = (t, x, z, yaw, more = {}) => { const s = { t, x, z, yaw, y: land(x, z), seed: R(), ...more }; structures.push(s); return s; };
 const room = (x, z, r) => waterMask(x, z) < 0.02 && kerbGap(x, z, true) > Math.min(13, r + 1.5) && !solids.some((b) => b.kind !== 'tree' && hypot(b.x - x, b.z - z) < r + hypot(b.w, b.d) * 0.43) && !trees.some((t) => hypot(t.x - x, t.z - z) < r) && !PLACES.some((p) => hypot(p.x - x, p.z - z) < r + 16);
 const nearest = (x, z, r, far) => { for (let q = 0; q <= far; q += 4) for (let a = 0; a < 6.28; a += 0.4) { const X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; if (room(X, Z, r)) return [X, Z]; } return null; };
@@ -13,9 +13,9 @@ const nearest = (x, z, r, far) => { for (let q = 0; q <= far; q += 4) for (let a
 // ---------- landmarks: one for each part of town ----------
 const mark = (t, x, z, r, yaw, legs, more) => { const q = nearest(x, z, r, 60); if (!q) throw new Error(`no room for the ${t}`); const s = add(t, ...q, yaw, more); for (const l of legs) leg(s, ...l); return s; };
 { const s = add('furnace', 540, -205, 4.72, { h: 62 }); for (const l of [[0, 2, 20.4, 46, 16.4], [-9.5, -9, 6.8, 26], [9, -9, 17, 26, 5.6], [0, 12, 3.4, 12, 6], [13.4, 1, 3.2, 60]]) leg(s, ...l); } // a big footprint: placed by hand
-mark('gasholder', 308, 146, 16, 0, [[0, 0, 24, 16]], { h: 38, r: 15 });
-mark('watertank', -226, -280, 9, 0.5, [[-4.6, -4.6, 0.9, 30], [4.6, -4.6, 0.9, 30], [-4.6, 4.6, 0.9, 30], [4.6, 4.6, 0.9, 30], [0, 0, 1.6, 30]], { h: 40 });
-mark('mast', -690, -470, 6, 0, [[0, 0, 2.4, 80]], { h: 84 });
+mark('gasholder', 308, 146, 16, 0, Array.from({ length: 8 }, (_, i) => [0, 0, 30.2, 16, 6, (i * Math.PI) / 8]), { h: 38, r: 15 });
+mark('watertank', -226, -280, 9, 0.5, [[0, 0, 9.8, 30]], { h: 40 });
+mark('mast', -690, -470, 6, 0, [[0, 0, 2.6, 80], [4, 2, 3, 2.6, 2.4]], { h: 84 });
 add('lighthouse', -292, 684, 0, { y: -3, h: 34 });
 export const PIER = add('pier', 0, 447, Math.PI, { y: 1.6, h: 50, wheel: 20, hub: 24.5 }); // at the head of the bay, closing the view down Central Boulevard
 

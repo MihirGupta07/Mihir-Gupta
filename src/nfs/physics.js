@@ -136,7 +136,7 @@ export function stepCar(c, input, dt) {
     c.y = gy; c.grounded = true; c.paved = paved; c.road = road;
     const k = 1 - Math.exp(-14 * dt);
     c.pitch += (Math.atan2(h[2] + h[3] - h[0] - h[1], 5.4) - c.pitch) * k;
-    c.roll += (Math.atan2(h[0] + h[2] - h[1] - h[3], 3.2) - c.roll) * k;
+    c.roll += (Math.atan2(h[1] + h[3] - h[0] - h[2], 3.2) - c.roll) * k;
   } else { c.y = ny; c.grounded = false; }
 
   c.vf = c.vx * s2 + c.vz * c2; c.vr = -c.vx * c2 + c.vz * s2;

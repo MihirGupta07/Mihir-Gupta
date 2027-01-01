@@ -121,7 +121,7 @@ export function Grass({ reach, density }) {
     if (m) for (let i = 0; i < m; i++) {
       const x = x0 + HASH(id, i * 4) * TILE, z = z0 + HASH(id, i * 4 + 1) * TILE, q = HASH(id, i * 4 + 2);
       if (g.paved && g.paved[(Math.floor(((z + 950) / 1900) * 1024) * 1024 + Math.floor(((x + 950) / 1900) * 1024)) * 4] > 70) continue;
-      if (roadsNear(x, z, true).some((h) => h.dist < h.road.hw + (h.walk ?? 0) + (h.walk ? 0.3 : 0.9)) || waterMask(x, z) > 0 || solidsNear(x, z).some((b) => b.kind !== 'tree' && Math.abs(b.x - x) < b.w / 2 + b.d / 2 && Math.abs(b.z - z) < b.w / 2 + b.d / 2)) continue;
+      if (roadsNear(x, z, true).some((h) => h.dist < h.road.hw + (h.walk ?? 0) + (h.walk ? 1 : 0.9)) || waterMask(x, z) > 0 || solidsNear(x, z).some((b) => b.kind !== 'tree' && Math.abs(b.x - x) < b.w / 2 + b.d / 2 && Math.abs(b.z - z) < b.w / 2 + b.d / 2)) continue;
       const u = (x + 950) / CELL, v = (z + 950) / CELL, iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, a = at(iu, iv), b = at(iu + 1, iv), c = at(iu, iv + 1), y = fu + fv < 1 ? a + (b - a) * fu + (c - a) * fv : at(iu + 1, iv + 1) + (c - at(iu + 1, iv + 1)) * (1 - fu) + (b - at(iu + 1, iv + 1)) * (1 - fv); // the same triangles the ground is drawn with
       const col = (TONES[d] ?? TONES.rosewood)[Math.floor(q * 97) % (TONES[d] ?? TONES.rosewood).length]; out.push(x, y - 0.03, z, q * 6.28, col.r, col.g, col.b, (0.6 + HASH(id, i * 4 + 3) ** 3 * 0.8) * (d === 'rosewood' ? 0.62 : 1));
     }
