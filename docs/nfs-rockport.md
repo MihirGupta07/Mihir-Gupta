@@ -256,7 +256,7 @@ Modelled on 2005 footage of the M3 GTR from 54 mph to 192 mph. Only the lens and
 - **Blur** (`MotionBlur` in `scene/post.jsx`), one pass with two parts. Streaks draw everything, near or far, out from the point the car is heading for, so the middle of the road stays clear. True movement, from depth and the two camera positions, adds the sideways smear of a slide. The car is left sharp, and the five nearest vehicles are streaked less.
 - **Nitrous** also draws a red beam from each tail lamp towards the camera. The beams are worked out from the lamps' place on screen and read no textures. The exhaust flames are shorter than before, as the beams are what the original shows.
 - **Cost.** At 1280×720, off, light and full measured the same (23 to 25 ms a frame with the wait for the GPU). Samples a pixel grow with the length of the streak: 14 at most on full, 7 on light.
-- **Settings.** Motion blur: full, light or off, on high quality. Low quality has no effects chain, so there is only the lens. Reduced motion turns off both.
+- **Settings.** Motion blur: full, light or off. Low graphics runs a short chain: this pass with 7 samples at most, tone mapping and grade. It adds about 1.2 ms to a 14 ms frame at 1266×585 on this PC. Off also removes the nitrous beams. Reduced motion turns off both.
 
 Check: `node scripts/test-nfs-speed.mjs`.
 
@@ -317,7 +317,7 @@ A phone is anything whose main pointer is a finger (`isTouch` in `touch.js`). De
 - **Steering.** Thumb slider, or tilting the phone. Asked on the first visit (`Steering` in `ui/Touch.jsx`), changed in Options. iPhones want permission for the sensor on every visit, which the title tap asks for. If it is refused or there is no sensor, the slider is set and the player is told.
 - **Pads** (`Pads`). What is under each finger counts, so a thumb can slide from gas to nitro. Nitro holds the gas. With tilt, brake and drift move to the left thumb.
 - **One place for input** (`controls.js`). Keys, pads and tilt all end up in `rig.input`. `physics.js` is untouched.
-- **Speed.** Phones start on Low graphics. Below 30 frames a second for 2.5 s, `Ease` in `scene/Game.jsx` makes the picture coarser, a step at a time.
+- **Speed.** Phones start on Low graphics. Below 27 frames a second for 2.5 s, `Ease` in `scene/Game.jsx` makes the picture coarser, a step at a time, and resizes the effects with it. Anything on Low has this too.
 - **Not tried on a real phone.** Checked in Chrome pretending to be one, at 844x390, 740x360, 667x331, 852x393 with a notch, and upright. Full screen was checked against a stand-in, because that Chrome refuses the real one. Speed, heat, the sensor and Safari are still to be seen.
 
 Check: `node scripts/test-nfs-touch.mjs`.

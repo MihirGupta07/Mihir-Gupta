@@ -311,7 +311,7 @@ const Cost = () => {
   useFrame(({ gl }) => { gl.info.autoReset = false; rig.cost = { calls: gl.info.render.calls, tris: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, hidden: stats.hidden, cells: stats.watched }; gl.info.reset(); });
   return null;
 };
-// Shaders are built for the kind of surface they draw to. With effects on, that is an off-screen one, so point at one before anything is built
+// Shaders are built for the kind of surface they draw to. Because of the effects that is an off-screen one, so point at one before anything is built
 // (SoftShadows builds the lot as it starts) or every shader is built twice.
 const Aim = ({ at }) => { const gl = useThree((s) => s.gl); useEffect(() => { gl.setRenderTarget(at); }, [gl, at]); return null; };
 // The graphics card builds the shaders side by side while the page stays free, and nothing is drawn until they and the car are ready. Eight seconds at most.
@@ -325,18 +325,19 @@ function Warm({ at, done }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
-// A phone that cannot keep up gets a coarser picture, a step at a time. ponytail: only ever goes down; a phone that cools off stays coarse until the next visit
-function Ease() {
-  const setDpr = useThree((s) => s.setDpr), gl = useThree((s) => s.gl), slow = useRef(0);
-  useFrame((_, dt) => { slow.current = rig.fps < 30 && dt < 0.2 ? slow.current + dt : 0; if (slow.current > 2.5 && gl.getPixelRatio() > 0.75) { slow.current = 0; setDpr(Math.max(0.7, gl.getPixelRatio() * 0.8)); } });
+// A phone, or anything on Low, that cannot keep up gets a coarser picture, a step at a time. 27: a phone saving power holds itself to 30. ponytail: only ever goes down; a phone that cools off stays coarse until the next visit
+function Ease({ fx }) {
+  const setDpr = useThree((s) => s.setDpr), gl = useThree((s) => s.gl), dpr = useThree((s) => s.viewport.dpr), size = useThree((s) => s.size), slow = useRef(0);
+  useEffect(() => { fx.current?.setSize(size.width, size.height); }, [fx, dpr, size]); // the effects only follow the size of the page, not how finely it is drawn
+  useFrame((_, dt) => { slow.current = rig.fps < 27 && dt < 0.2 ? slow.current + dt : 0; if (slow.current > 2.5 && gl.getPixelRatio() > 0.75) { slow.current = 0; setDpr(Math.max(0.7, gl.getPixelRatio() * 0.8)); } });
   return null;
 }
 const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
 
 export default function Game() {
-  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => (high ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null), [high]);
+  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), []), fx = useRef();
   return (
-    <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} resize={{ offsetSize: true }} dpr={high ? [1, 1.75] : [0.7, isTouch ? 1.5 : 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
+    <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} resize={{ offsetSize: true }} dpr={high ? [1, 1.75] : [0.7, isTouch ? 1.5 : 1]} shadows={high} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
       <fogExp2 attach="fog" color={w.haze[0]} density={w.fog * (high ? 1 : 1.45)} />
       <Aim at={at} />{high && <SoftShadows size={14} samples={12} focus={0.35} />}
@@ -344,19 +345,17 @@ export default function Game() {
       <Ground blades={high ? [46, 150] : [24, 70]} /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
       <Traffic count={high ? 34 : 20} /><Life people={high ? 130 : 50} />
       {import.meta.env.DEV && <Cost />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
-      {high && (
-        <EffectComposer multisampling={0}>
-          <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />
-          {blur ? <MotionBlur /> : <></>}
-          <VolumetricFog />
-          <Bloom mipmapBlur intensity={0.8} luminanceThreshold={2.1} luminanceSmoothing={0.5} radius={0.76} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <Grade />
-          <Vignette offset={0.3} darkness={0.5} />
-          <SMAA />
-        </EffectComposer>
-      )}
-      {isTouch && <Ease />}<Warm at={at} done={() => setWarm(true)} />
+      <EffectComposer ref={fx} multisampling={high ? 0 : 4}>
+        {high && <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />}
+        {blur ? <MotionBlur /> : <></>}
+        {high && <VolumetricFog />}
+        {high && <Bloom mipmapBlur intensity={0.8} luminanceThreshold={2.1} luminanceSmoothing={0.5} radius={0.76} />}
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <Grade />
+        {high && <Vignette offset={0.3} darkness={0.5} />}
+        {high && <SMAA />}
+      </EffectComposer>
+      {(isTouch || !high) && <Ease fx={fx} />}<Warm at={at} done={() => setWarm(true)} />
     </Canvas>
   );
 }

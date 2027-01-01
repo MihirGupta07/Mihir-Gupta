@@ -61,7 +61,7 @@ export function Mirrors() {
 
 // ---------- grade ----------
 // The look of the whole game, in one place: muted colour, blue-grey shadows, warm highlights, blacks that never quite close.
-// High runs it as an effect after tone mapping; low has no effects, so there it is folded into three's own tone mapping.
+// Runs after tone mapping.
 const GRADE = `
   vec3 rockport(vec3 c){
     c = sqrt(clamp(c, 0., 1.)); float l = dot(c, vec3(.3, .59, .11));
@@ -74,8 +74,6 @@ const GRADE = `
   }`;
 class GradeEffect extends Effect { constructor() { super('GradeEffect', `${GRADE}\nvoid mainImage(const in vec4 i, const in vec2 uv, out vec4 o){ o = vec4(rockport(i.rgb), i.a); }`); } }
 export const Grade = forwardRef(function Grade(_, ref) { const e = useMemo(() => new GradeEffect(), []); return <primitive ref={ref} object={e} dispose={null} />; });
-const PARS = THREE.ShaderChunk.tonemapping_pars_fragment;
-if (!PARS.includes('rockport')) THREE.ShaderChunk.tonemapping_pars_fragment = PARS.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return rockport(ACESFilmicToneMapping(color)); }`);
 
 // ---------- motion blur ----------
 // One pass, two parts added together, as in the 2005 game:
@@ -152,7 +150,7 @@ class MotionBlurEffect extends Effect {
     if (speed > 6) { const side = Math.sign(at.set(c.vx, 0, c.vz).transformDirection(v.matrixWorldInverse).z) * -300 / speed; at.set(c.x + c.vx * side, c.y + 1, c.z + c.vz * side).applyMatrix4(now); x = THREE.MathUtils.clamp(at.x / 2 + 0.5, 0.25, 0.75); y = THREE.MathUtils.clamp(at.y / 2 + 0.5, 0.4, 0.62); }
     f.set(THREE.MathUtils.damp(f.x, x, 7, dt), THREE.MathUtils.damp(f.y, y, 7, dt));
     u('uShutter').value = jump || dt <= 0 ? 0 : (s.shutter * part) / Math.max(dt, 0.006);
-    u('uStreak').value = streak(s) * part; u('uBoost').value = s.boost; u('uMost').value = (0.1 + 0.05 * s.boost) * part; u('uTaps').value = TAPS[get().settings.blur] ?? TAPS.full;
+    u('uStreak').value = streak(s) * part; u('uBoost').value = s.boost; u('uMost').value = (0.1 + 0.05 * s.boost) * part; u('uTaps').value = get().settings.quality === 'low' ? TAPS.light : TAPS[get().settings.blur] ?? TAPS.full;
   }
 }
 export const MotionBlur = forwardRef(function MotionBlur(_, ref) {
