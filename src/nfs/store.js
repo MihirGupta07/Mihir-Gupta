@@ -4,6 +4,7 @@ import { SPAWN, PLACES, placeById, route } from './city';
 import { makeCar, resetCar } from './physics';
 import { makeRush } from './rush';
 import { makeSpeed } from './speed';
+import { swing } from './audio';
 
 const SAVE = 'mg-nfs';
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE)) ?? {}; } catch { return {}; } };
@@ -14,8 +15,10 @@ const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemor
 export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, reduced };
 let state = {
   mode: 'boot', // boot, menu, driving, paused, map, dossier
+  turning: false, // a menu page is fading out
+  card: null, // what covers the screen between places: { lines } or { loading: true }
   back: 'menu', // where a dossier, the map or settings returns to
-  screen: null, // sub-screen of a menu: blacklist, settings, controls
+  screen: null, // sub-screen of a menu: title, settings
   dossier: null, // { type, id }
   near: null, // place id within reach
   district: null,
@@ -36,22 +39,41 @@ export function set(patch) {
 }
 export const useGame = (pick) => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => pick(state));
 
+const YARD = { x: 638.7, z: -577.7, yaw: Math.PI + 0.72 }; // where the car stands for the menus: a dirt yard under rusty tanks, off the road
+const road = makeCar(saved.car ?? SPAWN); if (saved.car) resetCar(road);
 export const rig = {
-  car: makeCar(SPAWN), rush: makeRush(), speed: makeSpeed(), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
+  car: makeCar(YARD), road, front: true, // car: the one on screen; road: the one in the city; front: the menu cameras are on
+  rush: makeRush(), speed: makeSpeed(), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
   view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60, loose: new Set(), // props knocked off their feet
 };
 
 export function save() {
-  const { car } = rig, { found, settings, tutorial } = state;
+  const car = rig.road, { found, settings, tutorial } = state;
   try { localStorage.setItem(SAVE, JSON.stringify({ found, settings, tutorialDone: !tutorial, car: state.hasSave ? { x: car.x, z: car.z, yaw: car.yaw } : null })); } catch { /* private mode */ }
 }
 export const setSetting = (k, v) => { set((s) => ({ settings: { ...s.settings, [k]: v } })); save(); };
 
+// ---------- moving between pages ----------
+// As in 2005: the page fades out, the camera swings to its next mark, and the next page fades in on the way.
+export const OUT = 240, CARD = 1900;
+export function turn(fn) {
+  if (state.turning || state.card) return;
+  if (state.settings.reduced || state.mode === 'driving') return fn();
+  set({ turning: true }); swing();
+  setTimeout(() => { fn(); set({ turning: false }); }, OUT);
+}
+/** Between the menu and the city the screen goes black, with a card on it. fn runs once it is covered */
+export function cut(card, fn) {
+  if (state.turning || state.card) return;
+  set({ card });
+  setTimeout(fn, state.settings.reduced ? 0 : 380); setTimeout(() => set({ card: null }), CARD);
+}
+export const toMenu = () => cut({ loading: true }, () => { save(); rig.car = makeCar(YARD); set({ mode: 'menu', screen: null, dossier: null }); });
+
 // ---------- verbs ----------
 export function drive(fresh) {
-  if (fresh || !state.hasSave) rig.car = makeCar(SPAWN);
-  else if (state.mode === 'menu' && !rig.resumed && saved.car) { rig.car = makeCar(saved.car); resetCar(rig.car); }
-  rig.resumed = true;
+  if (fresh || !state.hasSave) rig.road = makeCar(SPAWN);
+  rig.car = rig.road;
   set({ mode: 'driving', screen: null, dossier: null, hasSave: true });
 }
 let toastKey = 0, toastTimer;
@@ -71,9 +93,10 @@ export function discover(id) {
   save();
   return true;
 }
-export function openDossier(type, id) { set((s) => ({ dossier: { type, id }, back: s.mode === 'dossier' ? s.back : s.mode, mode: 'dossier' })); save(); }
+export const openDossier = (type, id) => turn(() => { set((s) => ({ dossier: { type, id }, back: s.mode === 'dossier' ? s.back : s.mode, mode: 'dossier' })); save(); });
 export const openPlace = (id) => { const p = placeById[id]; discover(id); openDossier(p.type, p.id); };
-export function goBack() { set((s) => ({ mode: s.back === 'dossier' ? 'driving' : s.back, dossier: null })); }
+export const goBack = () => turn(() => set((s) => ({ mode: s.back === 'dossier' ? 'driving' : s.back, dossier: null })));
+export const openScreen = (screen) => turn(() => set({ screen }));
 export function setWaypoint(id) {
   const p = id && placeById[id];
   set({ waypoint: p ? id : null });
@@ -81,8 +104,8 @@ export function setWaypoint(id) {
 }
 export function resetGame() {
   try { localStorage.removeItem(SAVE); } catch { /* private mode */ }
-  rig.car = makeCar(SPAWN); rig.path = null;
+  rig.road = makeCar(SPAWN); rig.car = makeCar(YARD); rig.path = null;
   set({ found: [], waypoint: null, hasSave: false, tutorial: true, settings: DEFAULTS, mode: 'menu', screen: null, near: null });
 }
 export const listed = PLACES.filter((p) => !p.hidden);
-if (import.meta.env.DEV) window.__nfs = { get, set, rig, drive, openPlace, setWaypoint, makeCar };
+if (import.meta.env.DEV) window.__nfs = { get, set, rig, drive, turn, cut, toMenu, openPlace, setWaypoint, makeCar };

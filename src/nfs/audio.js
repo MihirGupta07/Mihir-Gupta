@@ -142,6 +142,7 @@ function siren(c) { // a few streets away, going somewhere else
 }
 const ui = () => ctx?.state === 'running' && gain(get().settings.sfx * 0.7, out);
 export function click() { const u = ui(); if (u) { tone('square', 520, 340, 0.05, 0.05, u); burst(3000, 0.05, 0.03, 'highpass', u); } }
+export function swing() { const u = ui(); if (u) { const t = ctx.currentTime; [[420, 0.1, 0], [900, 0.17, 0.06], [1500, 0.13, 0.13], [700, 0.08, 0.2]].forEach(([f, v, d]) => burst(f, v, 0.24, 'bandpass', u, t + d)); tone('sine', 95, 42, 0.2, 0.3, u, t + 0.16); } } // the menu camera on the move
 export function confirm() { const u = ui(); if (u) { tone('square', 330, 330, 0.06, 0.08, u); tone('square', 495, 495, 0.06, 0.16, u, ctx.currentTime + 0.07); } }
 export function chime() { const u = ui(); if (u) [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, 0.16, 0.5, u, ctx.currentTime + i * 0.08)); }
 

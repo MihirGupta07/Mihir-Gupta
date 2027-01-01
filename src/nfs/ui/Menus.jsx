@@ -1,79 +1,127 @@
-import { useEffect, useRef, useState } from 'react';
-import { useGame, set, drive, openDossier, setSetting, resetGame, listed, save } from '../store';
+import { useRef, useState, useLayoutEffect } from 'react';
+import { rig, useGame, get, set, drive, openDossier, openScreen, setSetting, resetGame, listed, turn, cut, toMenu } from '../store';
+import { DISTRICTS, districtAt } from '../city';
 import { WEATHER } from '../weather';
 import { click, confirm, startAudio, STATIONS } from '../audio';
+import { Gothic, Blot, Smear, Tag, Logo, Icon } from './Ink';
 
-export function MenuList({ items, label }) {
-  const ref = useRef();
-  useEffect(() => { ref.current?.querySelector('button')?.focus({ preventScroll: true }); }, []);
+const remembered = {}; // a menu opens on the item it was left on
+/** The row of icons: [name, icon, go]. One is picked and sits in the brackets; its neighbours shrink away to either side */
+function Dock({ title, items: all, as }) {
+  const items = all.filter(Boolean), ref = useRef(), slipped = useRef(false), [at, setAt] = useState(Math.min(remembered[title] ?? 0, items.length - 1)), turned = useRef(0);
+  const pick = (i) => { if (i < 0 || i >= items.length) return; if (i !== at) { click(); remembered[title] = i; setAt(i); } ref.current.children[i].focus({ preventScroll: true }); };
+  useLayoutEffect(() => { ref.current.children[at]?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <nav className="menu" data-menu aria-label={label} ref={ref}>
-      {items.filter(Boolean).map(([name, go, note]) => (
-        <button key={name} onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click} onClick={() => { startAudio(); confirm(); go(); }}>
-          {name}{note && <small>{note}</small>}
-        </button>
-      ))}
-    </nav>
+    <div className="dock page" onWheel={(e) => { if (e.timeStamp - turned.current > 140 && Math.abs(e.deltaY + e.deltaX) > 4) { turned.current = e.timeStamp; pick(at + Math.sign(e.deltaY + e.deltaX)); } }}
+      onTouchStart={(e) => { turned.current = e.touches[0].clientX; }} onTouchEnd={(e) => { const d = e.changedTouches[0].clientX - turned.current; if (Math.abs(d) > 30) pick(at - Math.sign(d)); turned.current = 0; }}>
+      <Blot /><Tag className="gold" /><Tag className="black" />
+      <Gothic as={as}>{title}</Gothic>
+      <nav data-menu="row" aria-label={title} ref={ref}>
+        {items.map(([name, icon, go], i) => {
+          const o = i - at, far = Math.abs(o);
+          return <button key={name} aria-label={name} title={name} className={o ? '' : 'on'} style={{ '--x': Math.sign(o) * [0, 12, 20.4][Math.min(far, 2)], '--s': [1, 0.7, 0.4][Math.min(far, 2)], '--o': [1, 0.72, 0.3][far] ?? 0 }}
+            onPointerDown={() => { slipped.current = far > 0; }} onFocus={() => pick(i)}
+            onClick={(e) => { startAudio(); pick(i); if (e.detail && slipped.current) return; confirm(); go(); }}><Icon name={icon} /></button>; // a first tap picks, a second one opens; keys and screen readers open at once
+        })}
+      </nav>
+      <i className="brackets" /><i className="dots" style={{ '--l': at ? 0 : 1, '--r': at < items.length - 1 ? 0 : 1 }} />
+      <button className="chev left" tabIndex={-1} aria-hidden="true" disabled={!at} onClick={() => pick(at - 1)} /><button className="chev" tabIndex={-1} aria-hidden="true" disabled={at === items.length - 1} onClick={() => pick(at + 1)} />
+      <p className="what" key={at} aria-hidden="true">{items[at][0]}</p>
+    </div>
+  );
+}
+/** Bottom left: who is driving, and what the keys do. [key, label, go or href] */
+const Plate = ({ name, hints }) => (
+  <div className="plate page"><Smear /><p>{name}</p><div className="hints"><Hints list={hints} /></div></div>
+);
+export const Hints = ({ list }) => list.filter(Boolean).map(([k, label, go]) => (typeof go === 'string'
+  ? <a key={k} href={go} data-key={k}><kbd>{k}</kbd>{label}</a> : <button key={k} data-key={k} onClick={go}><kbd>{k}</kbd>{label}</button>));
+const accept = () => { const el = document.querySelector('.dock .on'); el?.click(); };
+
+const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>.</p>;
+export const begin = () => { startAudio(); confirm(); openScreen(null); };
+function Title({ keys }) {
+  return (
+    <main className="titlescreen page">
+      <Tag className="black one" /><Tag className="black two" /><Logo />
+      <button className="begin" autoFocus onClick={begin}><span>{keys ? 'CLICK to continue' : 'TAP to continue'}</span></button>
+      <p className="lede">Software engineer. The work is parked around the city. <a href="/?classic">In a hurry? Read the regular portfolio.</a></p>
+      <Credits />
+    </main>
   );
 }
 
 export function MainMenu({ canDrive, why }) {
-  const screen = useGame((s) => s.screen), hasSave = useGame((s) => s.hasSave), found = useGame((s) => s.found);
-  if (screen) return <Screen />;
+  const screen = useGame((s) => s.screen), hasSave = useGame((s) => s.hasSave), found = useGame((s) => s.found), seen = found.filter((id) => listed.some((p) => p.id === id)).length;
+  if (screen === 'title') return <Title keys={canDrive} />;
+  if (screen) return <Options />;
+  const where = () => { const d = DISTRICTS[districtAt(rig.road.x, rig.road.z)]; return d ? d.name : 'Rockport'; };
   return (
     <main className="front">
-      <h1 className="wordmark">Most Wanted<span>Mihir</span></h1>
-      <p className="lede">Mihir Gupta, software engineer. The work is parked around the city. Go and find it.</p>
-      <MenuList label="Main menu" items={[
-        canDrive && hasSave && ['Continue', () => drive(false), `${found.filter((id) => listed.some((p) => p.id === id)).length} of ${listed.length} found`],
-        canDrive && ['Free roam', () => drive(true)],
-        ['Driver profile', () => openDossier('profile')], ['Blacklist', () => openDossier('blacklist'), 'Projects'], ['Career', () => openDossier('career')],
-        ['Rap sheet', () => openDossier('rapsheet')], ['Résumé', () => openDossier('resume')], ['Contact', () => openDossier('contact')], ['Settings', () => set({ screen: 'settings' })],
+      <div className="page"><Logo /></div>
+      {!canDrive && <p className="nodrive page">{why} Everything else is right here.</p>}
+      <Dock title="main menu" items={[
+        canDrive && hasSave && ['Continue', 'continue', () => cut({ lines: ['Back on the road...', `...in ${where()}`] }, () => drive(false))],
+        canDrive && ['Free Roam', 'roam', () => cut({ lines: ['Day one...', '...entering Rockport'] }, () => drive(true))],
+        ['Driver Profile', 'profile', () => openDossier('profile')], ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Career', 'career', () => openDossier('career')],
+        ['Rap Sheet', 'rapsheet', () => openDossier('rapsheet')], ['Résumé', 'resume', () => openDossier('resume')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')],
       ]} />
-      {!canDrive && <p className="nodrive">{why} Everything else is right here.</p>}
-      <p className="foot">In a hurry? <a href="/?classic">Read the regular portfolio</a>. A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>.</p>
+      <Plate name={canDrive && hasSave ? `Mihir   ${seen} of ${listed.length} found` : 'Mihir'} hints={[['Q', 'Regular Site', '/?classic'], ['Enter', 'Accept', accept]]} />
     </main>
   );
 }
 
 export function PauseMenu() {
   const screen = useGame((s) => s.screen);
-  if (screen) return <Screen />;
+  if (screen) return <Options />;
+  const resume = () => set({ mode: 'driving' });
   return (
-    <div className="veil" role="dialog" aria-label="Paused">
-      <h2 className="title">Paused</h2>
-      <MenuList label="Pause menu" items={[
-        ['Resume', () => set({ mode: 'driving' })], ['World map', () => set({ mode: 'map', mapFrom: 'paused' })], ['Driver profile', () => openDossier('profile')],
-        ['Blacklist', () => openDossier('blacklist'), 'Projects'], ['Résumé and contact', () => openDossier('contact')], ['Settings', () => set({ screen: 'settings' })],
-        ['Main menu', () => { save(); set({ mode: 'menu' }); }],
+    <div className="front paused" role="dialog" aria-label="Paused">
+      <Dock title="pause menu" items={[
+        ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], ['Driver Profile', 'profile', () => openDossier('profile')],
+        ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')], ['Quit to Main Menu', 'exit', toMenu],
       ]} />
+      <Plate name="Mihir" hints={[['Esc', 'Resume', () => { click(); resume(); }], ['Enter', 'Accept', accept]]} />
     </div>
   );
 }
 
 const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['Esc', 'Pause']];
-const Toggle = ({ k, children, on, off }) => { const v = useGame((s) => s.settings[k]); return <label className="row"><span>{children}</span><button role="switch" aria-checked={v} aria-label={children} onClick={() => { click(); setSetting(k, !v); }}>{v ? on : off}</button></label>; };
-const Slider = ({ k, children }) => { const v = useGame((s) => s.settings[k]); return <label className="row"><span>{children}</span><input type="range" min="0" max="1" step="0.05" value={v} onChange={(e) => setSetting(k, +e.target.value)} /></label>; };
-function Screen() {
-  const { quality, blur, station, weather } = useGame((s) => s.settings), [sure, setSure] = useState(false);
+const LEVELS = Array.from({ length: 11 }, (_, i) => [i / 10, `${i * 10}%`]), ONOFF = [[false, 'Off'], [true, 'On']];
+const ROWS = [
+  ['sfx', 'Engine and Effects', LEVELS], ['city', 'City Sounds', LEVELS], ['music', 'Radio Volume', LEVELS], ['station', 'Station', [...STATIONS.map((s, i) => [i, s.name]), [3, 'Off']]],
+  ['quality', 'Graphics', [['low', 'Low'], ['high', 'High']]], ['blur', 'Motion Blur', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]], ['weather', 'Weather', Object.entries(WEATHER).map(([k, w]) => [k, w.name])],
+  ['life', 'People and Trains', ONOFF], ['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS], ['reduced', 'Reduced Motion', ONOFF],
+];
+function Row({ k, label, opts, first }) {
+  const v = useGame((s) => s.settings[k]), bar = opts === LEVELS, at = bar ? Math.round(v * 10) : Math.max(0, opts.findIndex(([o]) => o === v));
+  const step = (d) => { const to = bar ? Math.min(10, Math.max(0, at + d)) : (at + d + opts.length) % opts.length; if (to !== at) { click(); setSetting(k, opts[to][0]); } };
   return (
-    <div className="veil wide" role="dialog" aria-label="Settings">
-      <h2 className="title">Settings</h2>
-      <div className="settings">
-        <section>
-          <Slider k="sfx">Engine and effects</Slider><Slider k="city">City sounds</Slider><Slider k="music">Radio volume</Slider>
-          <label className="row"><span>Station</span><select value={station} onChange={(e) => setSetting('station', +e.target.value)}>{STATIONS.map((s, i) => <option key={s.name} value={i}>{s.name}</option>)}<option value={3}>Off</option></select></label>
-          <label className="row"><span>Graphics</span><select value={quality} onChange={(e) => setSetting('quality', e.target.value)}><option value="high">High</option><option value="low">Low</option></select></label>
-          {quality === 'high' && <label className="row"><span>Motion blur</span><select value={blur} onChange={(e) => setSetting('blur', e.target.value)}><option value="full">Full</option><option value="light">Light</option><option value="off">Off</option></select></label>}
-          <label className="row"><span>Weather</span><select value={weather} onChange={(e) => setSetting('weather', e.target.value)}>{Object.entries(WEATHER).map(([k, w]) => <option key={k} value={k}>{w.name}</option>)}</select></label>
-          <Toggle k="life" on="On" off="Off">People, train and helicopter</Toggle>
-          <Toggle k="mouse" on="On" off="Off">Mouse moves the camera</Toggle><Slider k="sensitivity">Mouse sensitivity</Slider>
-          <Toggle k="reduced" on="On" off="Off">Reduced motion</Toggle>
-          <div className="row"><span>Discoveries and settings</span><button onClick={() => (sure ? resetGame() : setSure(true))}>{sure ? 'Erase it all?' : 'Reset game'}</button></div>
-        </section>
-        <dl className="controls">{CONTROLS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>
-      </div>
-      <button className="act" onClick={() => { click(); set({ screen: null }); }}>Back</button>
+    <div className="opt" role="spinbutton" tabIndex={0} autoFocus={first} aria-label={label} aria-valuenow={at} aria-valuemin={0} aria-valuemax={opts.length - 1} aria-valuetext={opts[at][1]}
+      ref={first ? (el) => { if (el && !el.dataset.met) { el.dataset.met = 1; el.focus({ preventScroll: true }); } } : undefined} onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click}
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } else if (e.key === 'Enter') step(1); }}>
+      <span>{label}</span><i className="arrow left" onClick={() => step(-1)} />
+      {bar ? <b className="level" style={{ '--v': at / 10 }} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); step(Math.round(((e.clientX - b.left) / b.width) * 10) - at); }} /> : <b onClick={() => step(1)}>{opts[at][1]}</b>}<i className="arrow" onClick={() => step(1)} />
     </div>
   );
+}
+function Options() {
+  const [sure, setSure] = useState(false), back = () => { click(); openScreen(null); };
+  return (
+    <div className={`sheetpage page ${get().mode === 'paused' ? 'dark' : ''}`} role="dialog" aria-label="Options">
+      <Gothic>options</Gothic>
+      <div className="panels" data-menu>
+        <section className="hatched">{ROWS.map(([k, label, opts], i) => <Row key={k} k={k} label={label} opts={opts} first={!i} />)}
+          <button className="opt" onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click} onBlur={() => setSure(false)} onClick={() => (sure ? resetGame() : setSure(true))}><span>Discoveries and Options</span><i /><b>{sure ? 'Erase it all?' : 'Reset'}</b><i /></button></section>
+        <dl className="controls hatched">{CONTROLS.map(([k, v]) => <div key={k}><dt>{v}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl>
+      </div>
+      <div className="hints"><Hints list={[['Esc', 'Back', back]]} /></div>
+      <Credits />
+    </div>
+  );
+}
+
+/** What covers the cut between the menu and the city */
+export function Card({ card }) {
+  return <div className="card" role="status"><Tag className="gold" /><p>{card.lines[0]}</p><p>{card.lines[1]}</p></div>;
 }

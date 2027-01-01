@@ -4,6 +4,8 @@ import { useGame, openDossier, goBack, setWaypoint, set } from '../store';
 import { placeById } from '../city';
 import { projectFor, jobFor, placeOfProject, BLACKLIST, SKILL_GROUPS } from '../content';
 import { click, confirm } from '../audio';
+import { Gothic } from './Ink';
+import { Hints } from './Menus';
 
 const Ext = ({ href, children, main }) => (href ? <a className={main ? 'act main' : 'act'} href={href} target={href.startsWith('mailto') ? undefined : '_blank'} rel="noreferrer">{children}</a> : null);
 const Resume = ({ main }) => <a className={main ? 'act main' : 'act'} href={PERSONAL_INFO.resume} download="Mihir-Gupta-Resume.pdf">Download résumé</a>;
@@ -13,7 +15,7 @@ function Project({ id }) {
   const p = projectFor(id) ?? BLACKLIST.find((q) => q.title === id) ?? BLACKLIST[0], i = BLACKLIST.indexOf(p), n = BLACKLIST.length;
   const to = (k) => { click(); openDossier('project', BLACKLIST[(k + n) % n].title); }, place = placeOfProject(p);
   return {
-    kicker: `Blacklist, ${i + 1} of ${n}`, title: p.title,
+    kicker: `Number ${i + 1} of ${n}`, title: p.title,
     body: (
       <div className="split">
         <figure><img src={p.image} alt={`${p.title} screenshot`} /></figure>
@@ -29,7 +31,7 @@ function Project({ id }) {
   };
 }
 const Blacklist = () => ({
-  kicker: 'Projects', title: 'Blacklist',
+  title: 'Projects',
   body: (
     <ol className="blacklist" data-menu>
       {BLACKLIST.map((p, i) => (
@@ -48,10 +50,10 @@ const Job = ({ e, open }) => (
 );
 function Career({ id }) {
   const job = jobFor(id), rest = EXPERIENCE.filter((e) => e !== job);
-  return { kicker: 'Career', title: job ? job.company : 'Career history', body: <>{job && <Job e={job} open />}{job && <h3 className="rule">Everywhere else</h3>}{rest.map((e) => <Job key={e.id} e={e} />)}</>, acts: <Resume main /> };
+  return { title: job ? job.company : 'Career history', body: <>{job && <Job e={job} open />}{job && <h3 className="rule">Everywhere else</h3>}{rest.map((e) => <Job key={e.id} e={e} />)}</>, acts: <Resume main /> };
 }
 const Profile = () => ({
-  kicker: 'Driver profile', title: PERSONAL_INFO.name,
+  title: PERSONAL_INFO.name,
   body: (
     <div className="split portrait">
       <figure><img src={PERSONAL_INFO.avatar} alt={PERSONAL_INFO.name} /></figure>
@@ -70,7 +72,7 @@ const Papers = () => RESEARCH.map((r) => (
 const School = () => EDUCATION.map((e) => <article className="job" key={e.id}><header><h3>{e.school}</h3><p>{e.period}<br />{e.location}</p></header><div><p className="big">{e.degree}</p></div></article>);
 const Education = () => ({ kicker: 'Rosewood', title: 'Education and research', body: <><School /><Papers /></> });
 const RapSheet = () => ({
-  kicker: 'Records', title: 'Rap sheet',
+  title: 'Records',
   body: (
     <>
       <dl className="stats wide">{STATS.map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl>
@@ -97,7 +99,7 @@ const Skills = () => ({
   ),
   acts: <button className="act main" onClick={() => { click(); openDossier('blacklist'); }}>See the projects</button>,
 });
-const ResumeDoc = () => ({ kicker: 'Highway network', title: 'Résumé', body: <div className="sheet"><p className="big">{PERSONAL_INFO.tagline}</p><p>{PERSONAL_INFO.description}</p><p className="where">{CONTACT_INFO.availability}.</p></div>, acts: <><Resume main /><Ext href={PERSONAL_INFO.resume}>Open in a new tab</Ext><button className="act" onClick={() => { click(); openDossier('contact'); }}>Contact</button></> });
+const ResumeDoc = () => ({ title: PERSONAL_INFO.name, body: <div className="sheet"><p className="big">{PERSONAL_INFO.tagline}</p><p>{PERSONAL_INFO.description}</p><p className="where">{CONTACT_INFO.availability}.</p></div>, acts: <><Resume main /><Ext href={PERSONAL_INFO.resume}>Open in a new tab</Ext><button className="act" onClick={() => { click(); openDossier('contact'); }}>Contact</button></> });
 const Contact = () => ({
   kicker: 'Final destination', title: 'Hire the driver',
   body: (
@@ -117,18 +119,19 @@ const Secret = () => ({ kicker: 'You were not meant to find this', title: 'The l
 
 const VIEWS = { project: Project, blacklist: Blacklist, career: Career, profile: Profile, education: Education, rapsheet: RapSheet, skills: Skills, resume: ResumeDoc, contact: Contact, secret: Secret };
 
+const PAGE = { project: 'blacklist', blacklist: 'blacklist', career: 'career', profile: 'driver profile', education: 'education', rapsheet: 'rap sheet', skills: 'workshop', resume: 'résumé', contact: 'contact', secret: 'the lock up' }; // in blackletter
 export default function Dossier() {
   const { type, id } = useGame((s) => s.dossier), back = useGame((s) => s.back), ref = useRef();
   const v = VIEWS[type]({ id }), place = type === 'project' && back !== 'menu' && placeOfProject(projectFor(id) ?? BLACKLIST.find((q) => q.title === id));
   useEffect(() => { ref.current.scrollTop = 0; ref.current.focus({ preventScroll: true }); }, [type, id]);
   return (
-    <div className="dossier" role="dialog" aria-modal="true" aria-label={v.title}>
+    <div className="dossier page" role="dialog" aria-modal="true" aria-label={v.title}>
       <div className="file" ref={ref} tabIndex={-1} key={`${type}${id}`}>
-        <header className="top"><p>{v.kicker}</p><h2 className="title">{v.title}</h2></header>
+        <header className="top"><Gothic as="p">{PAGE[type]}</Gothic><h2 className="title">{v.title}</h2>{v.kicker && <p>{v.kicker}</p>}</header>
         {v.body}
       </div>
       <footer>{v.acts}{place && place !== id && <button className="act" onClick={() => { confirm(); setWaypoint(place); set({ mode: 'driving', dossier: null }); }}>Drive there</button>}
-        <button className="act back" onClick={() => { click(); goBack(); }}>{back === 'driving' ? 'Back to Rockport' : 'Back'} <kbd>Esc</kbd></button></footer>
+        <div className="hints back"><Hints list={[['Esc', back === 'driving' ? 'Back to Rockport' : 'Back', () => { click(); goBack(); }]]} /></div></footer>
     </div>
   );
 }

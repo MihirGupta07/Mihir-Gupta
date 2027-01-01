@@ -275,3 +275,20 @@ Cars, people, plants, tarmac, shops and signs, compared with footage of the orig
 - **Lettering uses fonts the visitor already has**, so it differs a little between systems. Bundling fonts would fix that.
 - **Cost** (high, 1280 x 720, integrated AMD graphics): 21 to 26 ms at six places, as before this pass. Trees, grass, cars and people together are about 2 ms.
 - **Not done:** buildings on corners still do not turn their entrance to the corner, and there are still no interiors apart from the garages and the showrooms.
+
+## 18. Loading screen, menus and transitions
+
+Rebuilt from footage of the PC version, and of a PS2 demo for the options page and the timing. Layout, sizes, colours and movement follow it; all lettering, ink, icons, sounds and scenery are our own.
+
+- **Loading.** A hatched strip across near-black, with a three-lamp police light bar flashing blue and red over LOADING... (`LightBar` in `ui/Ink.jsx`). Also shown on the way back to the main menu.
+- **Title.** The car in a darkened yard, the logo, and CLICK to continue. Any key works. The credits and the link to the regular site are here too.
+- **The menus' set.** The car on screen in the menus (`rig.car`) stands in a dirt yard under rusty tanks (`YARD` in `store.js`), in its own smoke. The one in the city waits in `rig.road`, which is what gets saved.
+- **Main and pause menus** (`Dock` in `ui/Menus.jsx`). One row of icons in an ink blot: the picked one sits in orange brackets with its name below, and its neighbours shrink away. Arrow keys, wheel, swipe, chevrons or a tap move it; a second tap or Enter opens. It remembers where it was left.
+- **Options.** Hatched panel, names on the left, values on the right, white corners round the picked row. Left and right change it. The credits are repeated here.
+- **Moving between pages** (`turn()` in `store.js`). The page fades out in 0.24 s, the camera swings to its next mark with true motion blur on the car as well, and the next page fades in on the way. Marks are `MARKS_2005` in `scene/Game.jsx`; `PAGE_MARK` says which page uses which.
+- **Into the city** (`cut()`). Black, with two grey lines: "Day one... / ...entering Rockport", or the district when continuing.
+- **Blackletter** (`ui/lettering.js`). Letters are pen strokes swept by a slanted nib, so there is no font to load. j, q, x and z are not drawn; the test fails if a heading needs them.
+- **Reduced motion.** No fades, camera swings or flashing lights.
+- **Guesses.** No footage of the pause menu turned up, so it follows the main menu. The sounds were made without the original to compare.
+
+Check: `node scripts/test-nfs-menus.mjs`.

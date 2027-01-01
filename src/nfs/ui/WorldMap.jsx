@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { roads, DISTRICTS, PLACES, placeById } from '../city';
-import { rig, set, useGame, setWaypoint, listed } from '../store';
+import { rig, set, turn, useGame, setWaypoint, listed } from '../store';
 import { click, confirm } from '../audio';
+import { Gothic } from './Ink';
+import { Hints } from './Menus';
 
 const path = (r) => r.samples.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('');
 const ZONES = { highway: 'M-345 -700H345V-235H-345Z', rosewood: 'M-700 -700H-345V-235H-255V250H-700Z', industrial: 'M700 -700H345V-235H255V250H700Z', downtown: 'M-255 -235H255V250H-255Z', camden: 'M-700 250H700V615Q520 600 380 612T110 610Q100 430 0 402Q-100 430 -110 610Q-260 600 -400 612T-700 600Z' };
@@ -11,9 +13,9 @@ export default function WorldMap() {
   const found = useGame((s) => s.found), waypoint = useGame((s) => s.waypoint), from = useGame((s) => s.mapFrom), [hover, setHover] = useState(null);
   const c = rig.car, shown = PLACES.filter((p) => !p.hidden || found.includes(p.id));
   const go = (id) => { confirm(); setWaypoint(waypoint === id ? null : id); };
-  const close = () => { click(); set({ mode: from ?? 'driving', mapFrom: null }); };
+  const close = () => { click(); turn(() => set({ mode: from ?? 'driving', mapFrom: null })); };
   return (
-    <div className="mapview" role="dialog" aria-label="World map">
+    <div className="mapview page" role="dialog" aria-label="World map">
       <svg viewBox="-720 -640 1440 1290" aria-hidden="true">
         {Object.entries(ZONES).map(([k, d]) => <path key={k} d={d} className={`zone ${k}`} />)}
         {SVG_ROADS.map(([, d, r]) => <path key={r.id} d={d} className="kerb" strokeWidth={r.hw * 2 + 9} />)}
@@ -29,7 +31,7 @@ export default function WorldMap() {
         <g transform={`translate(${c.x} ${c.z}) rotate(${180 - (c.yaw * 180) / Math.PI})`} className="you"><path d="M0 -26L17 20L0 10L-17 20Z" /></g>
       </svg>
       <aside>
-        <h2 className="title">World map</h2>
+        <Gothic>world map</Gothic>
         <p>Pick a place to set a route. Nothing is locked, only undiscovered.</p>
         <ol data-menu>
           {shown.map((p) => (
@@ -39,7 +41,7 @@ export default function WorldMap() {
           ))}
         </ol>
         <p className="count">{found.filter((id) => !placeById[id].hidden).length} of {listed.length} discovered</p>
-        <button className="act" onClick={close}>{waypoint ? 'Drive there' : 'Back'}</button>
+        <div className="hints"><Hints list={[['Esc', waypoint ? 'Drive there' : 'Back', close]]} /></div>
       </aside>
     </div>
   );

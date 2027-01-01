@@ -134,7 +134,7 @@ class MotionBlurEffect extends Effect {
     u('uInv').value.copy(v.matrixWorld).multiply(v.projectionMatrixInverse);
     carAt.compose(at.set(c.x, c.y, c.z), spin.setFromEuler(turn.set(c.pitch, c.yaw, c.roll, 'YXZ')), ONE); u('uCar').value.copy(carAt).invert();
     const box = u('uBox').value.set(1, 1, 0, 0);
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8 && !rig.front; i++) { // in the menus it is the camera that moves, so the car smears with the rest
       at.set(i & 1 ? 1.35 : -1.35, i & 2 ? 1.65 : 0, i & 4 ? 2.5 : -2.5).applyMatrix4(carAt); const ahead = -at.clone().applyMatrix4(v.matrixWorldInverse).z; at.applyMatrix4(now);
       if (ahead < 0.2) { box.set(0, 0, 1, 1); break; } // the camera is on the car
       box.set(Math.min(box.x, at.x / 2 + 0.5), Math.min(box.y, at.y / 2 + 0.5), Math.max(box.z, at.x / 2 + 0.5), Math.max(box.w, at.y / 2 + 0.5));

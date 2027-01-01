@@ -8,7 +8,7 @@ import { Ground, Buildings, Places, Lamps, Signals, Setpieces } from './City';
 import { Trees } from './Trees';
 import { Traffic } from './Traffic';
 import { Life } from './Life';
-import { HeroCar } from './Gtr';
+import { HeroCar, file } from './Gtr';
 import { SUN, U, NOISE, HAZE, sunRef } from './shading';
 import { Mirrors, VolumetricFog, MotionBlur, Grade } from './post';
 import { WEATHER } from '../weather';
@@ -113,9 +113,10 @@ function Tyres() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARKS * 18), 3).setUsage(THREE.DynamicDrawUsage));
     const p = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['look', 2], ['tint', 3]]) p.setAttribute(n, new THREE.BufferAttribute(new Float32Array(PUFFS * k), k).setUsage(THREE.DynamicDrawUsage));
     const pm = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      vertexShader: 'attribute vec2 look; attribute vec3 tint; varying float a; varying vec3 c; void main(){ a = look.y; c = tint; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = look.x * 620. / -v.z; }',
-      fragmentShader: 'varying float a; varying vec3 c; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c, a * smoothstep(1., .1, d)); }',
+      transparent: true, depthWrite: false, uniforms: { uLow: { value: 0 } },
+      vertexShader: 'attribute vec2 look; attribute vec3 tint; varying float a, s; varying vec3 c; void main(){ a = look.y; s = look.x; c = tint; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = look.x * 620. / -v.z; }',
+      // uLow: smoke lying on the ground, thinned out towards it so that no hard line shows where the two meet
+      fragmentShader: 'uniform float uLow; varying float a, s; varying vec3 c; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c, a * smoothstep(1., .1, d) * mix(1., smoothstep(-.1, 1.1, .7 + (.5 - gl_PointCoord.y) * s * .55), uLow)); }',
     });
     return { g, p, pm, n: 0, last: [null, null], puffs: Array.from({ length: PUFFS }, () => ({ life: 0 })), k: 0, acc: 0 };
   }, []);
@@ -135,15 +136,17 @@ function Tyres() {
         } else if (!l) s.last[i] = at;
       } else s.last[i] = null;
     });
-    s.acc += dt * ((skid && c.slip > 0.24) || dust ? 60 : 0);
+    const burn = rig.front; s.pm.uniforms.uLow.value = +burn; // the menus' car stands in its own smoke
+    s.acc += dt * ((skid && c.slip > 0.24) || dust ? 60 : burn ? 26 : 0);
     while (s.acc > 1) {
       s.acc--; const q = s.puffs[s.k = (s.k + 1) % PUFFS], o = s.k % 2 ? 0.78 : -0.78;
-      Object.assign(q, { x: c.x - sn * 1.5 - cs * o, y: c.y + 0.25, z: c.z - cs * 1.5 + sn * o, vx: c.vx * 0.12 + Math.random() - 0.5, vz: c.vz * 0.12 + Math.random() - 0.5, life: 1, k: dust ? 0.3 : 0.12 + skid * 0.16, dust });
+      if (burn) { const far = Math.random(), wide = (Math.random() - 0.5) * 16; Object.assign(q, { x: c.x - sn * (2.8 + far * 5) + cs * (1 + wide), y: c.y + 0.5, z: c.z - cs * (2.8 + far * 5) - sn * (1 + wide), vx: cs * 0.5, vz: -sn * 0.5, life: 1, k: 0.2, dust: false, slow: 0.28 }); continue; }
+      Object.assign(q, { x: c.x - sn * 1.5 - cs * o, y: c.y + 0.25, z: c.z - cs * 1.5 + sn * o, vx: c.vx * 0.12 + Math.random() - 0.5, vz: c.vz * 0.12 + Math.random() - 0.5, life: 1, k: dust ? 0.3 : 0.12 + skid * 0.16, dust, slow: 0 });
     }
     const { position, look, tint } = s.p.attributes;
     s.puffs.forEach((q, i) => {
-      if (q.life > 0) { q.life -= dt * 0.9; q.x += q.vx * dt; q.z += q.vz * dt; q.y += dt * 0.9; position.setXYZ(i, q.x, q.y, q.z); q.dust ? tint.setXYZ(i, 0.55, 0.43, 0.27) : tint.setXYZ(i, 0.82, 0.78, 0.72); }
-      look.setXY(i, 0.6 + (1 - q.life) * 2.8, Math.max(0, q.life) ** 1.4 * (q.k ?? 0));
+      if (q.life > 0) { q.life -= dt * (q.slow || 0.9); q.x += q.vx * dt; q.z += q.vz * dt; q.y += dt * (q.slow ? 0.12 : 0.9); position.setXYZ(i, q.x, q.y, q.z); q.dust ? tint.setXYZ(i, 0.55, 0.43, 0.27) : tint.setXYZ(i, 0.82, 0.78, 0.72); }
+      look.setXY(i, q.slow ? 3 + (1 - q.life) * 3 : 0.6 + (1 - q.life) * 2.8, (q.slow ? Math.sin(Math.PI * Math.min(1, Math.max(0, q.life))) : Math.max(0, q.life) ** 1.4) * (q.k ?? 0));
     });
     position.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
   });
@@ -237,16 +240,29 @@ const eye = new THREE.Vector3(), aim = new THREE.Vector3();
 function blockedAt(x, y, z) {
   return solidsNear(x, z).some((b) => { if (b.kind === 'tree' || y > b.y + b.h || y < b.y - 1) return false; const cs = Math.cos(b.yaw), sn = Math.sin(b.yaw), px = x - b.x, pz = z - b.z; return Math.abs(px * cs - pz * sn) < b.w / 2 + 0.5 && Math.abs(px * sn + pz * cs) < b.d / 2 + 0.5; });
 }
+// Where the menu cameras stand. a: bearing round the car from its nose, r: metres out, h: height; side, up: the point looked at; roll: tilt; fov
+const MARKS_2005 = {
+  title: { a: 0.66, r: 4.9, h: 0.62, side: 0.75, up: 0.62, roll: 0, fov: 44 },
+  main: { a: -0.74, r: 6.5, h: 1.5, side: 0.95, up: 0.3, roll: 0, fov: 42 },
+  settings: { a: -1.05, r: 3.3, h: 0.7, side: -0.35, up: 0.5, roll: 0.1, fov: 40 },
+  low: { a: 0.5, r: 4.6, h: 0.45, side: -1, up: 0.9, roll: -0.3, fov: 46 }, // nose down to the left
+  tail: { a: 2.55, r: 5.6, h: 1.2, side: 1.2, up: 0.8, roll: 0.08, fov: 42 },
+  flank: { a: -1.5, r: 5, h: 0.8, side: 0.9, up: 0.9, roll: 0.34, fov: 46 }, // the whole car on a slope
+};
+const PAGE_MARK = { profile: 'tail', blacklist: 'low', project: 'low', career: 'flank', rapsheet: 'flank', resume: 'tail', contact: 'tail' };
 function camPose(camera, k, c, s, dt, time) {
   const speed = Math.hypot(c.vx, c.vz), calm = s.settings.reduced, fast = calm ? 0 : clamp(speed / 67, 0, 1.15) ** 1.4;
   let fov = 62;
-  if (s.mode === 'menu' || s.mode === 'boot') { // slow showroom orbit
-    const a = c.yaw + 0.62 + Math.sin(time * 0.09) * 0.42, r = 6.6;
-    eye.set(c.x + Math.sin(a) * r, c.y + 1.15 + Math.sin(time * 0.13) * 0.25, c.z + Math.cos(a) * r);
-    // the car sits right of centre, clear of the menu
-    aim.set(c.x - Math.cos(a) * 1.7, c.y + 0.85, c.z + Math.sin(a) * 1.7);
-    fov = 42; k.ready = false; stepSpeed(rig.speed, 0, false, true, dt);
+  rig.front = s.mode === 'menu' || s.mode === 'boot' || (s.mode === 'dossier' && s.back === 'menu');
+  if (rig.front) { // held still on its mark; a new page sends it round to another in a third of a second
+    const to = MARKS_2005[s.mode === 'dossier' ? PAGE_MARK[s.dossier?.type] ?? 'low' : s.screen ?? (s.mode === 'boot' ? 'title' : 'main')], m = (k.mark ??= { ...to });
+    for (const key in to) m[key] = k.ready || calm ? to[key] : damp(m[key], to[key], 11, dt);
+    const a = c.yaw + m.a + (calm ? 0 : Math.sin(time * 0.21) * 0.012);
+    eye.set(c.x + Math.sin(a) * m.r, c.y + m.h, c.z + Math.cos(a) * m.r);
+    aim.set(c.x + Math.cos(a) * m.side, c.y + m.up, c.z - Math.sin(a) * m.side);
+    fov = m.fov; k.ready = false; k.fov = fov; k.roll = m.roll; stepSpeed(rig.speed, 0, false, true, dt); rig.speed.shutter = calm ? 0 : 0.02;
   } else {
+    k.mark = null;
     if (rig.orbitIdle > 0) rig.orbitIdle -= dt; else rig.orbit = damp(rig.orbit, 0, 2.5, dt);
     // lead slightly towards where the car is actually travelling
     const drift = c.vf > 6 ? angle(Math.atan2(c.vx, c.vz) - c.yaw) * 0.55 : 0, want = c.yaw + drift;
@@ -278,7 +294,7 @@ function camPose(camera, k, c, s, dt, time) {
     eye.x += shiver(0) * cs; eye.z -= shiver(0) * sn; eye.y += shiver(5); aim.y += shiver(9) * 0.6;
   }
   k.fov = damp(k.fov, fov, 9, dt); // the easing is in speed.js; this only softens cuts
-  k.roll = damp(k.roll, k.ready && !calm ? clamp(c.yawRate * c.vf * 0.0024, -0.045, 0.045) : 0, 4, dt); // leans into the bend
+  if (!rig.front) k.roll = damp(k.roll, k.ready && !calm ? clamp(c.yawRate * c.vf * 0.0024, -0.045, 0.045) : 0, 4, dt); // leans into the bend
   if (import.meta.env.DEV && rig.fly) { eye.fromArray(rig.fly); aim.fromArray(rig.fly, 3); } // inspection camera: __nfs.rig.fly = [x, y, z, look x, y, z]
   camera.position.copy(eye); camera.lookAt(aim); if (k.roll) camera.rotateZ(k.roll);
   if (Math.abs(camera.fov - k.fov) > 0.02) { camera.fov = k.fov; camera.updateProjectionMatrix(); }
@@ -294,7 +310,8 @@ const Cost = () => {
   useFrame(({ gl }) => { gl.info.autoReset = false; rig.cost = { calls: gl.info.render.calls, tris: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, hidden: stats.hidden, cells: stats.watched }; gl.info.reset(); });
   return null;
 };
-const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu' }); }); return null; };
+// The loading screen stays until the car is in the yard, or for eight seconds if it is slow to arrive
+const Ready = () => { const n = useRef(-Infinity); useEffect(() => { const go = () => { if (n.current < 0) n.current = 0; }, t = setTimeout(go, 8000); file.then(go); return () => clearTimeout(t); }, []); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
 
 export default function Game() {
   const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun;

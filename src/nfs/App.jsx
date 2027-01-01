@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
-import { rig, get, set, useGame, save, openPlace, goBack, setSetting } from './store';
+import { rig, get, set, useGame, save, openPlace, goBack, openScreen, setSetting } from './store';
 import { startAudio, click, confirm } from './audio';
 import Hud from './ui/Hud';
-import { MainMenu, PauseMenu } from './ui/Menus';
+import { MainMenu, PauseMenu, Card, begin } from './ui/Menus';
+import { LightBar } from './ui/Ink';
 import WorldMap from './ui/WorldMap';
 import Dossier from './ui/Dossiers';
 
@@ -31,7 +32,8 @@ function useControls() {
     const leave = (mode) => { release(); set({ mode }); save(); click(); };
     const down = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const { mode, near, screen } = get();
+      const { mode, near, screen, card } = get();
+      if (card) { e.preventDefault(); return; }
       if (mode === 'driving') {
         const m = MAP[e.code];
         if (m) { e.preventDefault(); held.add(m); applyKeys(); if (m === 'nitro' && !e.repeat) rig.input.nitro = true; return; }
@@ -46,17 +48,21 @@ function useControls() {
         else if (e.code === 'KeyN') setSetting('station', (get().settings.station + 1) % 4);
         return;
       }
+      if (screen === 'title') { if (e.code !== 'Tab' && !document.activeElement?.href) { e.preventDefault(); begin(); } return; } // any key
       if (e.code === 'Escape') {
         if (mode === 'dossier') { click(); goBack(); }
-        else if (mode === 'map') { click(); set((s) => ({ mode: s.mapFrom ?? 'driving', mapFrom: null })); }
-        else if (screen) { click(); set({ screen: null }); }
+        else if (mode === 'map') document.querySelector('[data-key=Esc]')?.click();
+        else if (screen) { click(); openScreen(null); }
         else if (mode === 'paused') { click(); set({ mode: 'driving' }); }
       } else if (e.code === 'Tab' && mode === 'map') { e.preventDefault(); set({ mode: 'driving', mapFrom: null }); }
-      else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { // walk the open menu
-        const items = [...document.querySelectorAll('[data-menu] button, [data-menu] a')], at = items.indexOf(document.activeElement);
-        if (!items.length || document.activeElement?.type === 'range') return;
+      else if (e.code === 'KeyQ') document.querySelector('[data-key=Q]')?.click();
+      else if (/^Arrow/.test(e.code)) { // walk the open menu: a row goes sideways too, and stops at its ends
+        const row = document.querySelector('[data-menu=row]'), back = e.code === 'ArrowUp' || e.code === 'ArrowLeft';
+        if (!row && /Left|Right/.test(e.code)) return;
+        const items = [...document.querySelectorAll('[data-menu] button, [data-menu] a, [data-menu] [role=spinbutton]')], at = items.indexOf(document.activeElement);
+        if (!items.length) return;
         e.preventDefault();
-        items[(at + (e.code === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+        if (row && at < 0) row.querySelector('.on').focus(); else items[row ? Math.max(0, Math.min(items.length - 1, at + (back ? -1 : 1))) : (at + (back ? -1 : 1) + items.length) % items.length].focus();
       }
     };
     const up = (e) => { const m = MAP[e.code]; if (m) { held.delete(m); applyKeys(); if (m === 'nitro') rig.input.nitro = false; } if (e.code === 'KeyB') rig.lookBack = false; };
@@ -77,7 +83,7 @@ function useControls() {
 }
 
 export default function App() {
-  const mode = useGame((s) => s.mode), calm = useGame((s) => s.settings.reduced);
+  const mode = useGame((s) => s.mode), turning = useGame((s) => s.turning), card = useGame((s) => s.card), back = useGame((s) => s.back), screen = useGame((s) => s.screen), calm = useGame((s) => s.settings.reduced);
   const [fonts, setFonts] = useState(false), [broken, setBroken] = useState(!hasWebGL);
   useControls();
   useEffect(() => { // signs are painted onto canvases, so the faces and the photographs on the billboards have to be ready first
@@ -86,24 +92,15 @@ export default function App() {
   }, []);
   useEffect(() => { if (broken) set({ mode: 'menu' }); }, [broken]);
   return (
-    <div className={`nfs ${calm ? 'calm' : ''}`} data-mode={mode}>
+    <div className={`nfs ${calm ? 'calm' : ''}`} data-mode={mode} data-front={mode === 'menu' || (mode === 'dossier' && back === 'menu') ? screen ?? 'main' : undefined} data-turning={turning || undefined}>
       {!broken && fonts && <div className="stage"><Boundary onFail={() => setBroken(true)}><Suspense fallback={null}><Game /></Suspense></Boundary></div>}
-      {mode === 'boot' && <Boot />}
+      {(mode === 'boot' || card?.loading) && <LightBar over={!!card} />}
       {mode === 'menu' && <MainMenu canDrive={!broken && hasKeys} why={broken ? 'Driving needs WebGL 2, which this browser has turned off.' : 'Driving needs a keyboard, so it is only on desktop.'} />}
       {mode === 'driving' && <Hud />}
       {mode === 'paused' && <PauseMenu />}
       {mode === 'map' && <WorldMap />}
       {mode === 'dossier' && <Dossier />}
-    </div>
-  );
-}
-
-function Boot() {
-  return (
-    <div className="boot" role="status">
-      <p className="wordmark">Most Wanted<span>Mihir</span></p>
-      <div className="bootbar"><i /></div>
-      <p>Building the city</p>
+      {card?.lines && <Card card={card} />}
     </div>
   );
 }

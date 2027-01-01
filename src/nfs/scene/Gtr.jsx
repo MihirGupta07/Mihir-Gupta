@@ -11,7 +11,7 @@ import { signTexture } from './textures';
 import { rig, get } from '../store';
 
 const CarModel = lazy(() => import('./Car').then((m) => ({ default: m.CarModel }))); // only downloaded when needed
-const file = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/nfs/car.glb?v=3').then((g) => g.scene, () => null);
+export const file = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/nfs/car.glb?v=3').then((g) => g.scene, () => null); // eslint-disable-line react-refresh/only-export-components
 const HUBS = [[0.806, 1.3805], [-0.806, 1.3805], [0.806, -1.3805], [-0.806, -1.3805]], HUB_Y = 0.335;
 
 function dress(source) {
