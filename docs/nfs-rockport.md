@@ -329,11 +329,11 @@ Check: `node scripts/test-nfs-touch.mjs`.
 **Now** (`stepCar` in `physics.js`, numbers in `CFG.drift`):
 
 - **Start.** Handbrake and steering. Nothing else starts a drift, so ordinary driving and knocks never do.
-- **Hold.** Gas. The steering asks for an angle, not for a turn: 11°, 22° and 36° for light, medium and full at 120 km/h, and about 52° with the handbrake held (up to 67° below 70 km/h). It is the same at any frame rate.
-- **End.** Steering let go straightens in about 1.2 s with the gas on, and everything let go in 0.8 s. Steering across straightens in 0.6 s and swings into a drift the other way. Hitting something ends it.
-- **Price.** Sliding tyres pull at 18 m/s² at most, and 36% of what they scrub goes back into speed. A full-angle drift from 119 km/h settles at about 111; a light one still gains speed.
+- **Hold.** Gas. The steering asks for an angle, not for a turn: 13°, 26° and 43° for light, medium and full at 120 km/h, and 60° to 65° with the handbrake held. It is the same at any frame rate.
+- **End.** Steering let go straightens in about 1.6 s with the gas on, and everything let go in 0.9 s. Steering across straightens in 0.6 s and swings into a drift the other way. Hitting something solid ends it; bins and lamp posts that give way do not.
+- **Price.** Sliding tyres pull at 17.5 m/s² at most. What they scrub costs next to nothing in a light slide and 40% in a 45° one (`cost`). It must never cost less than nothing, or sliding beats driving straight: the first version did. A full-angle drift from 119 km/h settles at about 109.
 - **Front wheels** (`wheelTurn`) point down the road in a drift, for the eye only.
 
-**Measured.** A scripted driver tried 56 real street corners, in both directions: clean through 43 at 95 km/h (4 before) and 47 at 70 km/h (46 before). The best clean exits were 5 km/h slower on average. Cornering, braking and nitrous without the handbrake came out the same to the millimetre in twelve runs; only the moment after a sideways knock is a touch softer.
+**Measured.** A scripted driver tried 56 real street corners, in both directions: clean through 46 at 95 km/h (4 before) and 47 at 70 km/h (46 before). Tight corners come out faster than they did; on wide ones gripping is quicker, as it should be. Cornering, braking and nitrous without the handbrake came out the same to the millimetre in twelve runs; only the moment after a sideways knock is a touch softer.
 
 Check: `node scripts/test-nfs-drift.mjs`.

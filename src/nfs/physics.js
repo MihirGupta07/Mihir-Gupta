@@ -8,7 +8,7 @@ export const CFG = {
   nitroTop: 82, nitroAccel: 9, nitroTime: 3.6, nitroRefill: 13, // seconds, full to empty and back
   wheelbase: 2.7, steer: 0.56, latG: 16, latGSlide: 23,
   grip: 8.5,
-  drift: { angle: 0.62, hand: 0.9, slow: 0.45, turn: 3.2, settle: 1.9, catch: 4.2, most: 2.6, tyre: 18, regrip: 34, carry: 0.36, from: 9, hold: 0.13 }, // see stepCar. Angles in radians, tyre and regrip in m/s²
+  drift: { angle: 0.75, hand: 1.05, slow: 0.15, turn: 4, settle: 1.5, catch: 4.2, most: 3, tyre: 17.5, regrip: 34, cost: 0.4, from: 9, hold: 0.13 }, // see stepCar. Angles in radians, tyre and regrip in m/s²
   offroadTop: 26,
 };
 const SHIFT = [0, 17, 29, 41, 53, 63, 200]; // m/s at which each gear runs out
@@ -80,7 +80,7 @@ export function stepCar(c, input, dt) {
   c.steer += clamp(input.steer - c.steer, -rate * dt, rate * dt);
   const lock = CFG.steer / (1 + (Math.abs(vf) / 26) ** 1.4);
   // the handbrake breaks the back loose; after that the gas alone keeps it loose, until the nose is back in line
-  if (c.hit > 4) c.slide = Math.min(c.slide, 0.3); // and hitting something ends it
+  if (c.hit > 5) c.slide = Math.min(c.slide, 0.3); // and hitting something solid ends it. Lamp posts and bins that give way count as 5 at most
   const D = CFG.drift, sliding = (c.hand && speed > 6) || (c.slide > 0.4 && gas && speed > D.from && c.slip > D.hold) ? 1 : 0;
   c.slide += (sliding - c.slide) * (1 - Math.exp(-(sliding ? 12 : 3.2) * dt));
   if (c.grounded) {
@@ -88,9 +88,9 @@ export function stepCar(c, input, dt) {
     let want = clamp((vf * Math.tan(c.steer * lock * (1 + c.slide * 0.9))) / CFG.wheelbase, -cap, cap);
     // tyres pull sideways in proportion to the slip, up to a limit; sliding tyres have a lower one
     const hold = off ? 0.55 : 1, most = (D.regrip + (D.tyre - D.regrip) * c.slide) * hold * dt, scrub = clamp(vr * (1 - Math.exp(-CFG.grip * hold * dt)), -most, most);
-    // part of the scrubbed sideways speed goes back into forward speed, so drifts carry
-    const total = Math.hypot(vf, vr);
-    vf = clamp(vf + Math.sign(vf) * Math.abs(scrub) * D.carry * c.slide, -total, total);
+    // scrubbing costs speed. Next to nothing of it is lost in a light slide, more in a deep one, and never less than nothing: no slide may beat driving straight
+    const deep = Math.min(1.2, Math.abs(vr) / Math.max(Math.abs(vf), 1));
+    vf += Math.sign(vf) * Math.abs(scrub) * deep * (1 - D.cost * deep) * c.slide;
     vr -= scrub;
     // In a drift the steering asks for an angle, not for a turn: the nose follows the path, and closes in on that angle
     if (c.slide > 0.01 && vf > 0) {
