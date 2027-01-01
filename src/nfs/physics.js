@@ -7,11 +7,12 @@ export const CFG = {
   accel: 6.1, brake: 17, coast: 1.1, reverse: 13,
   nitroTop: 82, nitroAccel: 9, nitroTime: 3.6, nitroRefill: 13, // seconds, full to empty and back
   wheelbase: 2.7, steer: 0.56, latG: 16, latGSlide: 23,
-  grip: 8.5, gripSlide: 1.5,
+  grip: 8.5,
+  drift: { angle: 0.62, hand: 0.9, slow: 0.45, turn: 3.2, settle: 1.9, catch: 4.2, most: 2.6, tyre: 18, regrip: 34, carry: 0.36, from: 9, hold: 0.13 }, // see stepCar. Angles in radians, tyre and regrip in m/s²
   offroadTop: 26,
 };
 const SHIFT = [0, 17, 29, 41, 53, 63, 200]; // m/s at which each gear runs out
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function makeCar({ x, z, yaw }) {
   return {
@@ -53,7 +54,7 @@ export function stepCar(c, input, dt) {
   if (!(dt > 0)) return; // the first frame of a new canvas has no elapsed time
   const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
   let vf = c.vx * sin + c.vz * cos, vr = -c.vx * cos + c.vz * sin;
-  const speed = Math.hypot(vf, vr), before = vf;
+  const speed = Math.hypot(vf, vr), before = vf, was = Math.atan2(vr, vf); // was: angle between the nose and where the car is going, positive in a left-hand drift
   const off = c.grounded && !c.paved;
 
   // engine, brakes, nitrous
@@ -78,18 +79,26 @@ export function stepCar(c, input, dt) {
   const rate = Math.abs(input.steer) > 0.01 ? 4.2 : 7;
   c.steer += clamp(input.steer - c.steer, -rate * dt, rate * dt);
   const lock = CFG.steer / (1 + (Math.abs(vf) / 26) ** 1.4);
-  const sliding = c.hand && speed > 6 ? 1 : gas && c.slip > 0.22 && speed > 9 ? 0.62 : 0;
-  c.slide += (sliding - c.slide) * (1 - Math.exp(-(sliding > c.slide ? 12 : 3.2) * dt));
+  // the handbrake breaks the back loose; after that the gas alone keeps it loose, until the nose is back in line
+  if (c.hit > 4) c.slide = Math.min(c.slide, 0.3); // and hitting something ends it
+  const D = CFG.drift, sliding = (c.hand && speed > 6) || (c.slide > 0.4 && gas && speed > D.from && c.slip > D.hold) ? 1 : 0;
+  c.slide += (sliding - c.slide) * (1 - Math.exp(-(sliding ? 12 : 3.2) * dt));
   if (c.grounded) {
     const cap = (CFG.latG + (CFG.latGSlide - CFG.latG) * c.slide) / Math.max(Math.abs(vf), 4);
-    const want = clamp((vf * Math.tan(c.steer * lock * (1 + c.slide * 0.9))) / CFG.wheelbase, -cap, cap);
-    c.yawRate += (want - c.yawRate) * (1 - Math.exp(-(10 - 5 * c.slide) * dt));
-    const grip = (CFG.grip + (CFG.gripSlide - CFG.grip) * c.slide) * (off ? 0.55 : 1);
-    const kept = vr * Math.exp(-grip * dt);
+    let want = clamp((vf * Math.tan(c.steer * lock * (1 + c.slide * 0.9))) / CFG.wheelbase, -cap, cap);
+    // tyres pull sideways in proportion to the slip, up to a limit; sliding tyres have a lower one
+    const hold = off ? 0.55 : 1, most = (D.regrip + (D.tyre - D.regrip) * c.slide) * hold * dt, scrub = clamp(vr * (1 - Math.exp(-CFG.grip * hold * dt)), -most, most);
     // part of the scrubbed sideways speed goes back into forward speed, so drifts carry
     const total = Math.hypot(vf, vr);
-    vf = clamp(vf + Math.sign(vf) * Math.abs(vr - kept) * 0.36 * c.slide, -total, total);
-    vr = kept;
+    vf = clamp(vf + Math.sign(vf) * Math.abs(scrub) * D.carry * c.slide, -total, total);
+    vr -= scrub;
+    // In a drift the steering asks for an angle, not for a turn: the nose follows the path, and closes in on that angle
+    if (c.slide > 0.01 && vf > 0) {
+      const now = Math.atan2(vr, vf), aim = c.steer * ((c.hand ? D.hand : D.angle) + D.slow * clamp((20 - speed) / 12, 0, 1)) * (gas || c.hand ? 1 : 0.4);
+      const pull = aim * now < 0 ? D.catch : Math.abs(aim) < Math.abs(now) ? D.settle : D.turn; // steering against it straightens fastest
+      want += (clamp(wrap(was - now) / dt, -D.most, D.most) + clamp((aim - now) * pull, -D.most, D.most) - want) * c.slide;
+    }
+    c.yawRate += (want - c.yawRate) * (1 - Math.exp(-(10 - 2 * c.slide) * dt));
   } else c.yawRate *= Math.exp(-0.6 * dt);
 
   c.yaw += c.yawRate * dt;
@@ -148,6 +157,9 @@ export function stepCar(c, input, dt) {
 
   c.stuck = gas + brk > 0 && speed < 0.8 ? c.stuck + dt : 0;
 }
+
+/** How far the front wheels are turned, for the eye: in a drift they point down the road, not where the nose does */
+export const wheelTurn = (c) => (c.steer * 0.48 * (1 - 0.6 * c.slide)) / (1 + Math.abs(c.vf) / 40) - Math.sign(c.vr) * Math.min(c.slip, 0.7) * 0.9 * c.slide;
 
 export const inWater = (c) => c.y < WATER_Y - 0.2 && land(c.x, c.z) < WATER_Y;
 

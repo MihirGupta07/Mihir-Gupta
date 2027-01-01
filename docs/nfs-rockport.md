@@ -321,3 +321,19 @@ A phone is anything whose main pointer is a finger (`isTouch` in `touch.js`). De
 - **Not tried on a real phone.** Checked in Chrome pretending to be one, at 844x390, 740x360, 667x331, 852x393 with a notch, and upright. Full screen was checked against a stand-in, because that Chrome refuses the real one. Speed, heat, the sensor and Safari are still to be seen.
 
 Check: `node scripts/test-nfs-touch.mjs`.
+
+## 21. Drifting
+
+**Audit.** There was no drift to speak of. After a flick of the handbrake at 119 km/h the slide peaked at 10° and was over as the handbrake came up, with gas and steering held. Light, medium and full steering all gave the same 3°. Holding the handbrake gave less angle the faster the car went (17° at 180 km/h), and 90° at 79. The cause: gas only kept a slide alive above 12.6° of slip, and the grip it came with settled the car at about 9°.
+
+**Now** (`stepCar` in `physics.js`, numbers in `CFG.drift`):
+
+- **Start.** Handbrake and steering. Nothing else starts a drift, so ordinary driving and knocks never do.
+- **Hold.** Gas. The steering asks for an angle, not for a turn: 11°, 22° and 36° for light, medium and full at 120 km/h, and about 52° with the handbrake held (up to 67° below 70 km/h). It is the same at any frame rate.
+- **End.** Steering let go straightens in about 1.2 s with the gas on, and everything let go in 0.8 s. Steering across straightens in 0.6 s and swings into a drift the other way. Hitting something ends it.
+- **Price.** Sliding tyres pull at 18 m/s² at most, and 36% of what they scrub goes back into speed. A full-angle drift from 119 km/h settles at about 111; a light one still gains speed.
+- **Front wheels** (`wheelTurn`) point down the road in a drift, for the eye only.
+
+**Measured.** A scripted driver tried 56 real street corners, in both directions: clean through 43 at 95 km/h (4 before) and 47 at 70 km/h (46 before). The best clean exits were 5 km/h slower on average. Cornering, braking and nitrous without the handbrake came out the same to the millimetre in twelve runs; only the moment after a sideways knock is a touch softer.
+
+Check: `node scripts/test-nfs-drift.mjs`.

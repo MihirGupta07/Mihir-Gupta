@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Builder } from './build';
+import { wheelTurn } from '../physics';
 import { surface } from './shading';
 import { liveryTexture, cabinTexture, signTexture, canvas, tex, FONT } from './textures';
 import { rig, get } from '../store';
@@ -120,7 +121,7 @@ export function CarModel({ apiRef }) {
   const wheels = useRef([]), hubs = useRef([]), flames = useRef();
   useFrame(({ clock }) => {
     const c = rig.car, t = clock.elapsedTime;
-    hubs.current.forEach((h, i) => { if (h) h.rotation.y = i < 2 ? c.steer * 0.48 / (1 + Math.abs(c.vf) / 40) - (c.slide > 0.3 ? Math.sign(c.vr) * c.slip * 0.5 : 0) : 0; });
+    hubs.current.forEach((h, i) => { if (h) h.rotation.y = i < 2 ? wheelTurn(c) : 0; });
     wheels.current.forEach((w, i) => { if (w && !(c.hand && i > 1)) w.rotation.x = c.wheel; });
     const stop = c.braking || c.hand;
     mats.tail.color.setRGB(stop ? 6 : 0.55, stop ? 0.1 : 0.01, stop ? 0.05 : 0.008);

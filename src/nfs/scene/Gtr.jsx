@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { surface } from './shading';
 import { signTexture } from './textures';
+import { wheelTurn } from '../physics';
 import { rig, get } from '../store';
 
 const CarModel = lazy(() => import('./Car').then((m) => ({ default: m.CarModel }))); // only downloaded when needed
@@ -49,7 +50,7 @@ function Gtr({ apiRef, source }) {
   const hubs = useRef([]), wheels = useRef([]), flames = useRef(), rev = useRef();
   useFrame(({ clock }) => {
     const c = rig.car, L = car.lamps, stop = c.braking || c.hand, on = Math.floor(clock.elapsedTime * 3) % 2;
-    const steer = c.steer * 0.48 / (1 + Math.abs(c.vf) / 40) - (c.slide > 0.3 ? Math.sign(c.vr) * c.slip * 0.5 : 0);
+    const steer = wheelTurn(c);
     hubs.current.forEach((h, i) => { if (h) h.rotation.y = i < 2 ? steer : 0; });
     wheels.current.forEach((w, i) => { if (w && !(c.hand && i > 1)) w.rotation.x = c.wheel; });
     const slow = Math.abs(c.vf) < 14 && get().mode === 'driving';
