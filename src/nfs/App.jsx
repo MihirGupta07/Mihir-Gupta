@@ -4,6 +4,7 @@ import { held, apply, release, leave } from './controls';
 import { isTouch, canFill } from './touch';
 import { startAudio, click, confirm } from './audio';
 import Hud from './ui/Hud';
+import Perf from './ui/Perf';
 import { MainMenu, PauseMenu, Card, begin } from './ui/Menus';
 import { LightBar } from './ui/Ink';
 import WorldMap from './ui/WorldMap';
@@ -38,6 +39,7 @@ function useControls() {
         else if (e.code === 'KeyM') set((s) => ({ minimap: !s.minimap }));
         else if (e.code === 'KeyC') rig.view = (rig.view + 1) % 3;
         else if (e.code === 'KeyR') rig.wantReset = true;
+        else if (e.code === 'KeyF') setSetting('perf', !get().settings.perf);
         else if (e.code === 'KeyB') rig.lookBack = true;
         else if (e.code === 'KeyN') setSetting('station', (get().settings.station + 1) % 4);
         return;
@@ -88,7 +90,7 @@ function useFullScreen() {
 }
 
 export default function App() {
-  const mode = useGame((s) => s.mode), turning = useGame((s) => s.turning), card = useGame((s) => s.card), back = useGame((s) => s.back), screen = useGame((s) => s.screen), calm = useGame((s) => s.settings.reduced);
+  const mode = useGame((s) => s.mode), perf = useGame((s) => s.settings.perf), turning = useGame((s) => s.turning), card = useGame((s) => s.card), back = useGame((s) => s.back), screen = useGame((s) => s.screen), calm = useGame((s) => s.settings.reduced);
   const [fonts, setFonts] = useState(false), [broken, setBroken] = useState(!hasWebGL);
   useControls(); useFullScreen();
   useEffect(() => { // signs are painted onto canvases, so the faces and the photographs on the billboards have to be ready first
@@ -105,6 +107,7 @@ export default function App() {
       {mode === 'paused' && <PauseMenu />}
       {mode === 'map' && <WorldMap />}
       {mode === 'dossier' && <Dossier />}
+      {perf && !broken && mode !== 'boot' && <Perf />}
       {card?.lines && <Card card={card} />}
     </div>
   );

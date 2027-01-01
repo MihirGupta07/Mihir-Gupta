@@ -337,3 +337,15 @@ Check: `node scripts/test-nfs-touch.mjs`.
 **Measured.** A scripted driver tried 56 real street corners, in both directions: clean through 46 at 95 km/h (4 before) and 47 at 70 km/h (46 before). Tight corners come out faster than they did; on wide ones gripping is quicker, as it should be. Cornering, braking and nitrous without the handbrake came out the same to the millimetre in twelve runs; only the moment after a sideways knock is a touch softer.
 
 Check: `node scripts/test-nfs-drift.mjs`.
+
+## 22. Performance panel
+
+F while driving, or Performance Panel in Options. Off at first, and nothing is measured while it is off (in development it always is, and `__nfs.rig.cost` has the same numbers and more).
+
+- **FPS** and **Slowest** look back over the last 120 frames, which the graph shows one bar each: lime, amber from about 46 a second down, red below 30. The lines are 60 and 30.
+- **Processor** is the game's own work for a frame. It includes waiting when the graphics card is full.
+- **Graphics** is the card's time, from `EXT_disjoint_timer_query_webgl2`. Browsers without it show n/a.
+- **Draws** and **Triangles** count the whole frame, with mirrors, shadows and effects. Phones under 380 px high leave them out to stay clear of the pads.
+- **The verdict** (`verdict` in `perf.js`) is Smooth from about 54 a second. Otherwise it names what is busy, or a frame cap: a 30 Hz screen, or a phone saving power.
+
+Measured by `Meter` in `scene/Game.jsx`, shown by `ui/Perf.jsx`. Check: `node scripts/test-nfs-perf.mjs`.

@@ -93,14 +93,14 @@ export function PauseMenu() {
   );
 }
 
-const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['Esc', 'Pause']];
+const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['F', 'Performance panel'], ['Esc', 'Pause']];
 const THUMBS = [['Left thumb', 'Steer, with the slider'], ['Turn the phone', 'Steer, with tilt'], ['Gas', 'Accelerate'], ['Brake', 'Brake, reverse'], ['Drift', 'Handbrake'], ['Nitro', 'Nitrous, and gas'], ['Small map', 'World map'], ['Name bar', 'Pull in at a location'], ['Radio', 'Next radio station']];
 const LEVELS = Array.from({ length: 11 }, (_, i) => [i / 10, `${i * 10}%`]), ONOFF = [[false, 'Off'], [true, 'On']];
 const ROWS = [
   ...(isTouch ? [['steering', 'Steering', [['slider', 'Thumb slider'], ['tilt', 'Tilt the phone']]]] : []),
   ['sfx', 'Engine and Effects', LEVELS], ['city', 'City Sounds', LEVELS], ['music', 'Radio Volume', LEVELS], ['station', 'Station', [...STATIONS.map((s, i) => [i, s.name]), [3, 'Off']]],
   ['quality', 'Graphics', [['low', 'Low'], ['high', 'High']]], ['blur', 'Motion Blur', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]], ['weather', 'Weather', Object.entries(WEATHER).map(([k, w]) => [k, w.name])],
-  ['life', 'People and Trains', ONOFF], ...(isTouch ? [['sensitivity', 'Steering Sensitivity', LEVELS]] : [['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS]]), ['reduced', 'Reduced Motion', ONOFF],
+  ['life', 'People and Trains', ONOFF], ...(isTouch ? [['sensitivity', 'Steering Sensitivity', LEVELS]] : [['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS]]), ['reduced', 'Reduced Motion', ONOFF], ['perf', 'Performance Panel', ONOFF],
 ];
 function Row({ k, label, opts, first }) {
   const v = useGame((s) => s.settings[k]), [note, setNote] = useState(null), bar = opts === LEVELS, at = bar ? Math.round(v * 10) : Math.max(0, opts.findIndex(([o]) => o === v));

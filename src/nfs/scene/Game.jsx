@@ -19,6 +19,7 @@ import { stepCar, resetCar, inWater } from '../physics';
 import { stepTraffic } from '../traffic';
 import { stepTrain, hitTrain, crossings } from '../life';
 import { isTouch } from '../touch';
+import { makePerf, addFrame, ease } from '../perf';
 import { rig, get, set, useGame, discover, toast, nearMiss, save, setWaypoint } from '../store';
 import { stepRush } from '../rush';
 import { stepSpeed, lens } from '../speed';
@@ -306,9 +307,21 @@ function Shadow() { // soft contact shadow, also what grounds the car when shado
   useFrame(() => { const c = rig.car, y = ground(c.x, c.z, c.y).y; ref.current.position.set(c.x, y + 0.05, c.z); ref.current.rotation.set(c.pitch, c.yaw, c.roll, 'YXZ'); });
   return <group ref={ref}><mesh rotation-x={-Math.PI / 2}><planeGeometry args={[2.7, 5.5]} /><meshBasicMaterial map={map} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-16} polygonOffsetUnits={-32} /></mesh></group>;
 }
-// Development only: what one whole frame costs, mirrors, shadows and effects included. Read it from __nfs.rig.cost
-const Cost = () => {
-  useFrame(({ gl }) => { gl.info.autoReset = false; rig.cost = { calls: gl.info.render.calls, tris: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, hidden: stats.hidden, cells: stats.watched }; gl.info.reset(); });
+// What one whole frame costs, mirrors, shadows and effects included, for the performance panel. In development it always runs, and adds __nfs.rig.cost
+const Meter = () => {
+  const m = useRef({ last: 0, from: 0, asked: [] }), gl = useThree((s) => s.gl), ctx = gl.getContext(), timer = useMemo(() => ctx.getExtension('EXT_disjoint_timer_query_webgl2'), [ctx]);
+  useEffect(() => { const info = gl.info; info.autoReset = false; rig.perf = makePerf(); return () => { info.autoReset = true; }; }, [gl]);
+  useFrame(() => { // before everything else
+    const t = m.current, p = rig.perf; t.from = performance.now(); if (t.last) addFrame(p, t.from - t.last); t.last = t.from; gl.info.reset();
+    if (!timer) return;
+    while (t.asked.length && ctx.getQueryParameter(t.asked[0], ctx.QUERY_RESULT_AVAILABLE)) { const q = t.asked.shift(), ns = ctx.getQueryParameter(q, ctx.QUERY_RESULT); if (!ctx.getParameter(timer.GPU_DISJOINT_EXT) && p.n > 0) p.gpu = ease(p.gpu, ns / 1e6); ctx.deleteQuery(q); }
+    if (t.asked.length < 5) { t.open = ctx.createQuery(); ctx.beginQuery(timer.TIME_ELAPSED_EXT, t.open); } // the card answers a few frames late
+  }, -1000);
+  useFrame(() => { // after the effects have drawn it all
+    const t = m.current, p = rig.perf, { render, memory } = gl.info; if (t.open) { ctx.endQuery(timer.TIME_ELAPSED_EXT); t.asked.push(t.open); t.open = null; }
+    if (p.n > 0) p.cpu = ease(p.cpu, performance.now() - t.from); p.calls = render.calls; p.tris = render.triangles;
+    if (import.meta.env.DEV) rig.cost = { calls: p.calls, tris: p.tris, geometries: memory.geometries, textures: memory.textures, hidden: stats.hidden, cells: stats.watched };
+  }, 1000);
   return null;
 };
 // Shaders are built for the kind of surface they draw to. Because of the effects that is an off-screen one, so point at one before anything is built
@@ -335,7 +348,7 @@ function Ease({ fx }) {
 const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
 
 export default function Game() {
-  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), []), fx = useRef();
+  const high = useGame((s) => s.settings.quality === 'high'), perf = useGame((s) => s.settings.perf), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), []), fx = useRef();
   return (
     <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} resize={{ offsetSize: true }} dpr={high ? [1, 1.75] : [0.7, isTouch ? 1.5 : 1]} shadows={high} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
@@ -344,7 +357,7 @@ export default function Game() {
       <Weather w={w} /><Sky /><Sun shadows={high && w.shadows} w={w} />{w.rain > 0 && <Rain count={high ? DROPS : DROPS / 2} />}
       <Ground blades={high ? [46, 150] : [24, 70]} /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
       <Traffic count={high ? 34 : 20} /><Life people={high ? 130 : 50} />
-      {import.meta.env.DEV && <Cost />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
+      {(import.meta.env.DEV || perf) && <Meter />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
       <EffectComposer ref={fx} multisampling={high ? 0 : 4}>
         {high && <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />}
         {blur ? <MotionBlur /> : <></>}

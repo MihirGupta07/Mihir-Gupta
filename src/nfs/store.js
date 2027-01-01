@@ -6,6 +6,7 @@ import { makeRush } from './rush';
 import { makeSpeed } from './speed';
 import { swing } from './audio';
 import { isTouch } from './touch';
+import { makePerf } from './perf';
 
 const SAVE = 'mg-nfs';
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE)) ?? {}; } catch { return {}; } };
@@ -13,7 +14,7 @@ const saved = load();
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const weak = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
 
-export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak || isTouch ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, steering: null, reduced }; // steering: slider or tilt, on a phone. Null until it has been asked
+export const DEFAULTS = { sfx: 0.7, music: 0.4, station: 0, quality: weak || isTouch ? 'low' : 'high', blur: 'full', weather: 'sun', life: true, city: 0.7, mouse: false, sensitivity: 0.5, steering: null, reduced, perf: false }; // steering: slider or tilt, on a phone. Null until it has been asked
 let state = {
   mode: 'boot', // boot, menu, driving, paused, map, dossier
   turning: false, // a menu page is fading out
@@ -45,7 +46,7 @@ const road = makeCar(saved.car ?? SPAWN); if (saved.car) resetCar(road);
 export const rig = {
   car: makeCar(YARD), road, front: true, // car: the one on screen; road: the one in the city; front: the menu cameras are on
   rush: makeRush(), speed: makeSpeed(), time: 0, input: { gas: 0, brake: 0, steer: 0, hand: false, nitro: false },
-  view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60, loose: new Set(), // props knocked off their feet
+  view: 0, lookBack: false, orbit: 0, orbitIdle: 0, path: null, traffic: null, tunnel: false, skid: 0, fps: 60, perf: makePerf(), loose: new Set(), // props knocked off their feet
 };
 
 export function save() {
