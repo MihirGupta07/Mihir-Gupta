@@ -3,7 +3,7 @@
 // How each kind looks is in scene/props.js.
 import {
   kerbside, GARAGE, decks, roads, railway, adj, edges, NODES, PLACES, placeById, PLAZA, solids, solidsNear, trees, lamps, boards, signals, pointOnEdge, canEnter,
-  roadsNear, districtAt, kerbGap, land, footing, openSpot, front, obstacle, waterMask, rng,
+  roadsNear, districtAt, kerbGap, hypot, land, footing, openSpot, front, obstacle, waterMask, rng,
 } from './city.js';
 import { HASH, SHOPS } from './scene/kit.js';
 import './structures.js'; // before anything here is placed, so props keep clear of them
@@ -25,7 +25,7 @@ const R = rng(77), pick = (a) => a[Math.floor(R() * a.length)], U = (a, b) => a 
 export const props = [], wires = [], dirs = []; // { t, x, y, z, yaw, s, seed }; cables between poles; direction signs
 const CELL = 8, room = new Map(), near = new Map(), id = (x, z, c) => `${Math.floor(x / c)},${Math.floor(z / c)}`;
 const take = (x, z, r) => { const k = id(x, z, CELL); if (!room.has(k)) room.set(k, []); room.get(k).push([x, z, r]); };
-const taken = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b, q] of room.get(id(x + i * CELL, z + j * CELL, CELL)) ?? []) if (Math.hypot(a - x, b - z) < q + r) return true; return false; };
+const taken = (x, z, r) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b, q] of room.get(id(x + i * CELL, z + j * CELL, CELL)) ?? []) if (hypot(a - x, b - z) < q + r) return true; return false; };
 for (const t of trees) take(t.x, t.z, 0.5);
 for (const l of lamps) take(l.x, l.z, 0.35);
 for (const b of boards) take(b.x, b.z, 1.5);

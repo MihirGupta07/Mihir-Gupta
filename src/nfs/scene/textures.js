@@ -6,10 +6,11 @@ import { STYLES, TILES, TILE, ROWS, SHEET_H, FRONT, TUBES, DISPLAYS, DOORS, STRI
 import { paintAds, FACE } from './ads';
 
 export const FONT = '"Hanken Grotesk", "Arial Narrow", Arial, sans-serif';
-export function canvas(w, h, draw) {
+// read: kept in ordinary memory, for those whose pixels are read again here. Fetching them from the graphics card would hold everything up
+export function canvas(w, h, draw, read = false) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: read }), w, h);
   return c;
 }
 export function tex(c, { srgb = true, repeat = true } = {}) {
@@ -34,20 +35,22 @@ export function normalMap(c, strength = 2) {
     g.putImageData(d, 0, 0);
   }), { srgb: false });
 }
-const flat = (w, h, v) => canvas(w, h, (g) => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, w, h); });
+const flat = (w, h, v, read) => canvas(w, h, (g) => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, w, h); }, read);
 const grey = (v) => `rgb(${v},${v},${v})`;
 // Height and roughness for grainy ground: concrete, soil, slabs
 export function grain(seed, { n = 12000, size = 2.4, bump = 0.5, rough = 225, slabs = 0, strength = 1.6 } = {}) {
-  const S = 256, R = rng(seed), height = flat(S, S, 140), ro = flat(S, S, rough);
+  const S = 256, R = rng(seed), height = flat(S, S, 140, true), ro = flat(S, S, rough);
   speckle(height.getContext('2d'), S, S, n, R, bump, size); speckle(ro.getContext('2d'), S, S, n / 2, R, 0.3, size);
   if (slabs) for (const [c, v] of [[height, 40], [ro, 250]]) { const g = c.getContext('2d'); g.strokeStyle = grey(v); g.lineWidth = 3; for (let i = 0; i < slabs; i++) { const p = (i * S) / slabs; g.strokeRect(p, -4, S / slabs, S + 8); g.strokeRect(-4, p, S + 8, S / slabs); } }
   return { normalMap: normalMap(height, strength), roughnessMap: tex(ro, { srgb: false }), roughness: 1 };
 }
 function speckle(g, w, h, n, R, dark = 0.12, size = 2) {
+  let was = null; // colours are set only when they change; the strength goes in globalAlpha, which needs no parsing
   for (let i = 0; i < n; i++) {
-    g.fillStyle = R() < 0.55 ? `rgba(0,0,0,${R() * dark})` : `rgba(255,245,225,${R() * dark * 0.7})`;
-    g.fillRect(R() * w, R() * h, 1 + R() * size, 1 + R() * size);
+    const black = R() < 0.55; if (black !== was) { was = black; g.fillStyle = black ? '#000' : 'rgb(255,245,225)'; }
+    g.globalAlpha = R() * dark * (black ? 1 : 0.7); g.fillRect(R() * w, R() * h, 1 + R() * size, 1 + R() * size);
   }
+  g.globalAlpha = 1;
 }
 function stains(g, w, h, n, R) {
   for (let i = 0; i < n; i++) {
@@ -61,12 +64,12 @@ function stains(g, w, h, n, R) {
 // The road types sit side by side in one texture, so every road in the city is one material
 export function roadSheet() {
   // the stone in the tarmac is the same everywhere: drawn once, stamped on every type
-  const stones = [canvas(512, 512, (g) => speckle(g, 512, 512, 60000, rng(77), 0.75, 1.6)), canvas(512, 512, (g) => speckle(g, 512, 512, 22000, rng(78), 0.12, 1.4))];
+  const stones = [canvas(512, 512, (g) => speckle(g, 512, 512, 60000, rng(77), 0.75, 1.6), true), canvas(512, 512, (g) => speckle(g, 512, 512, 22000, rng(78), 0.12, 1.4))];
   const all = ROADS.map((kind) => roadTexture(kind, stones)), side = (pick, srgb) => tex(canvas(ROADS.length * 512, 512, (g) => all.forEach((t, i) => g.drawImage(pick(t).image, i * 512, 0))), { srgb });
   return { map: side((t) => t.map, true), normalMap: side((t) => t.normalMap, false), roughnessMap: side((t) => t.roughnessMap, false), roughness: 1 };
 }
 function roadTexture(kind, stones) {
-  const R = rng(kind.length * 77), height = flat(512, 512, 130), ro = flat(512, 512, 228), hg = height.getContext('2d'), rg = ro.getContext('2d');
+  const R = rng(kind.length * 77), height = flat(512, 512, 130, true), ro = flat(512, 512, 228), hg = height.getContext('2d'), rg = ro.getContext('2d');
   hg.drawImage(stones[0], 0, 0);
   const map = tex(canvas(512, 512, (g, w, h) => {
     g.fillStyle = { highway: '#857f72', ramp: '#7d776a', boulevard: '#67625a', avenue: '#69645b', street: '#656058', residential: '#6e685d', industrial: '#746b5d', alley: '#6a6356' }[kind];
@@ -113,7 +116,7 @@ export const plainTexture = (color, seed = 3, n = 9000, dark = 0.16, slabs = 0) 
 const tiles = {};
 function wallTile(name) {
   if (tiles[name]) return tiles[name];
-  const S = 256, R = rng(300 + TILES.indexOf(name)), bump = flat(S, S, 128), H = bump.getContext('2d');
+  const S = 256, R = rng(300 + TILES.indexOf(name)), bump = flat(S, S, 128, true), H = bump.getContext('2d');
   const map = canvas(S, S, (g) => {
     g.fillStyle = grey(222); g.fillRect(0, 0, S, S);
     const put = (x, y, w, h, shade, up) => { if (shade) { g.fillStyle = shade; g.fillRect(x, y, w, h); } if (up !== undefined) { H.fillStyle = grey(up); H.fillRect(x, y, w, h); } };
@@ -140,8 +143,8 @@ function wallTile(name) {
 // Sixteen window walls (4 bays by 4 floors each) above, then shop displays, doors, signs. Laid out by kit.js.
 const GLASS = { blue: [[104, 126, 142], [40, 32, 24]], bronze: [[86, 68, 48], [30, 24, 16]], grey: [[70, 76, 80], [34, 30, 26]], sash: [[58, 64, 68], [36, 32, 26]], grid: [[84, 92, 88], [40, 36, 26]], void: [[26, 24, 22], [8, 6, 4]], panel: [[74, 82, 84], [34, 30, 24]] };
 export function fronts(photos = null) {
-  const { w: W, h: H } = FRONT, R = rng(77), half = (v) => { const c = flat(W / 2, H / 2, v), g = c.getContext('2d'); g.scale(0.5, 0.5); return [c, g]; };
-  const [bump, b] = half(150), [rough, r] = half(222), [lit, l] = half(0);
+  const { w: W, h: H } = FRONT, R = rng(77), half = (v, read) => { const c = flat(W / 2, H / 2, v, read), g = c.getContext('2d'); g.scale(0.5, 0.5); return [c, g]; };
+  const [bump, b] = half(150, true), [rough, r] = half(222), [lit, l] = half(0);
   const map = canvas(W, H, (g) => {
     // up: height, ro: roughness, glow: 0..1 of the same colour
     const put = (x, y, w, h, col, up, ro, glow) => { g.fillStyle = col; g.fillRect(x, y, w, h); if (up !== undefined) { b.fillStyle = grey(up); b.fillRect(x, y, w, h); } if (ro !== undefined) { r.fillStyle = grey(ro); r.fillRect(x, y, w, h); } if (glow) { l.globalAlpha = glow; l.fillStyle = col; l.fillRect(x, y, w, h); l.globalAlpha = 1; } };
@@ -345,7 +348,7 @@ export function leafSheet() {
     });
     cell('frond', () => { for (let y = 4; y < S - 6; y += 6) for (const q of [-1, 1]) { const t = y / S, l = S * 0.48 * Math.sin(0.35 + t * 2.5) ** 0.7, Y = S - y; g.fillStyle = shade(95 + R() * 95); g.beginPath(); g.moveTo(S / 2, Y + 4); g.quadraticCurveTo(S / 2 + q * l * 0.6, Y - 18, S / 2 + q * l, Y - 34 + R() * 20); g.quadraticCurveTo(S / 2 + q * l * 0.5, Y - 6, S / 2, Y - 5); g.fill(); } g.strokeStyle = 'rgb(150,138,92)'; g.lineWidth = 6; g.beginPath(); g.moveTo(S / 2, S); g.lineTo(S / 2, 14); g.stroke(); });
     cell('grass', () => { for (let i = 0; i < 230; i++) { const x = 40 + R() * (S - 80), h = (0.35 + R() * 0.6) * S * (1 - Math.abs(x / S - 0.5) * 0.9), to = x + (R() - 0.5) * 190, w = 4 + R() * 6, v = g.createLinearGradient(0, S, 0, S - h), k = 105 + R() * 85; v.addColorStop(0, shade(k * 0.55)); v.addColorStop(1, shade(k * 1.15)); g.fillStyle = v; g.beginPath(); g.moveTo(x - w, S); g.quadraticCurveTo(x, S - h * 0.6, to, S - h); g.quadraticCurveTo(x + w, S - h * 0.5, x + w, S); g.fill(); } });
-  });
+  }, true);
   // the colour of see-through pixels still counts once the picture is shrunk, so give them the colour of leaves, not black
   const c = map.getContext('2d'), d = c.getImageData(0, 0, map.width, map.height), q = d.data; for (let i = 0; i < q.length; i += 4) if (q[i + 3] < 8) { q[i] = 128; q[i + 1] = 120; q[i + 2] = 92; q[i + 3] = 1; }
   c.putImageData(d, 0, 0); leaves = tex(map, { repeat: false }); return leaves;
@@ -353,7 +356,7 @@ export function leafSheet() {
 // ---------- trim sheet ----------
 // One texture whose rows are the city's repeating details. Anything built from them shares a material, so it shares a draw call.
 export function trimSheet() {
-  const S = 1024, R = rng(61), height = flat(S, SHEET_H, 128), ro = flat(S, SHEET_H, 215), H = height.getContext('2d'), Q = ro.getContext('2d');
+  const S = 1024, R = rng(61), height = flat(S, SHEET_H, 128, true), ro = flat(S, SHEET_H, 215), H = height.getContext('2d'), Q = ro.getContext('2d');
   const map = canvas(S, SHEET_H, (g) => {
     g.fillStyle = grey(222); g.fillRect(0, 0, S, S); speckle(g, S, S, 26000, R, 0.12, 2.5); speckle(H, S, S, 16000, R, 0.14, 2);
     const at = {}; let y = 0; for (const [n, h] of ROWS) { at[n] = [y, h]; y += h; }

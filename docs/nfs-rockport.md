@@ -292,3 +292,18 @@ Rebuilt from footage of the PC version, and of a PS2 demo for the options page a
 - **Guesses.** No footage of the pause menu turned up, so it follows the main menu. The sounds were made without the original to compare.
 
 Check: `node scripts/test-nfs-menus.mjs`.
+
+## 19. Loading time
+
+From opening the page to the title: 11.1 s before, 6.5 s after (production build served from this PC, nothing cached, two runs each). Almost none of it was download; it was the page building the city. The city, the roads and the buildings are the same as before, compared number by number with the old version.
+
+- **Detailed buildings come after the title** (`BuildingCell` in `scene/City.jsx`). Only cells within 40 m of the car are built in detail while loading. The rest follow one a frame, nearest first, and show their plain version until then. `cell.near()` in `scene/buildings.js` does the work when asked.
+- **Less garbage.** `chunk()` and `pack()` in `scene/stream.js`, `Builder.tri` and `Kit.quad` no longer make strings or short-lived arrays for every corner. Cleaning those up took over a second.
+- **City layout** (`city.js`). `overlaps`, `fits` and `roadsNear` use plain loops and skip whatever is plainly too far away. Keep `Math.hypot` in `roadsNear`: a last-digit difference there moves a road marking.
+- **Pictures read back** (relief maps, leaves) are painted in ordinary memory: `canvas(w, h, draw, true)`.
+- **Shaders** (`Aim` and `Warm` in `scene/Game.jsx`). Built once, for the right kind of surface, side by side, before the first frame. A batch or instanced mesh that is coloured later gets a colour when it is made, or its shader is built twice.
+- **Downloads** start with the page: `nfs/index.html` names the car, the adverts and the fonts, and `nfsPreload` in `vite.config.js` adds the 3D code.
+- **Tried and dropped.** Sending pictures to the graphics card while it builds shaders made loading slower.
+- **What is left:** about 1 s laying out the city, 3 s building roads, ground and textures, and 1.5 s of shaders.
+
+Check: `node scripts/test-nfs-scene.mjs` covers the cells at both levels of detail.

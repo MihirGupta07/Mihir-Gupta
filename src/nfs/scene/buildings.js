@@ -371,8 +371,8 @@ export function buildAll(size = 110) {
   const cells = new Map(), names = [];
   const add = (b, draw) => {
     const cx = Math.floor(b.x / size), cz = Math.floor(b.z / size), id = `${cx},${cz}`;
-    if (!cells.has(id)) cells.set(id, { cx, cz, near: { wall: empty(), front: empty() }, far: { wall: empty(), front: empty() } });
-    const c = cells.get(id); let r; for (const lod of ['far', 'near']) r = draw(new Kit(c[lod], b, lod === 'near')); return r;
+    if (!cells.has(id)) { const draws = []; cells.set(id, { cx, cz, draws, far: { wall: empty(), front: empty() }, near() { const out = { wall: empty(), front: empty() }; for (const [b, draw] of draws) draw(new Kit(out, b, true)); return out; } }); }
+    const c = cells.get(id); c.draws.push([b, draw]); return draw(new Kit(c.far, b, false)); // the detailed version is most of the work, and only asked for when it is wanted
   };
   const cont = [[0.34, 0.07, 0.035], [0.05, 0.1, 0.17], [0.4, 0.23, 0.05], [0.1, 0.16, 0.08], [0.4, 0.38, 0.33]];
   for (const b of solids) {

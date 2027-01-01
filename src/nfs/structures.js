@@ -1,13 +1,13 @@
 // The big steel and concrete things that are not buildings: landmarks, what crosses over the roads, pylons, signs on roofs.
 // Pure data, like city.js, and placed after it, so no building moves because of them. How each kind looks is in scene/works.js.
-import { roads, solids, solidsNear, trees, land, kerbGap, roadsNear, obstacle, waterMask, drives, rng, PLACES } from './city.js';
+import { roads, solids, solidsNear, trees, land, kerbGap, hypot, roadsNear, obstacle, waterMask, drives, rng, PLACES } from './city.js';
 
 /** { t, x, y, z, yaw, seed, ... }; local +z is the front, or along the road for what crosses one */
 export const structures = [];
 const R = rng(4242);
 const leg = (s, x, z, w, h, d = w) => { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), X = s.x + x * c + z * n, Z = s.z - x * n + z * c, y = land(X, Z) - 1; obstacle({ x: X, z: Z, w, d, h: s.y - y + h, y, yaw: s.yaw, kind: 'none' }); };
 const add = (t, x, z, yaw, more = {}) => { const s = { t, x, z, yaw, y: land(x, z), seed: R(), ...more }; structures.push(s); return s; };
-const room = (x, z, r) => waterMask(x, z) < 0.02 && kerbGap(x, z, true) > Math.min(13, r + 1.5) && !solids.some((b) => b.kind !== 'tree' && Math.hypot(b.x - x, b.z - z) < r + Math.hypot(b.w, b.d) * 0.43) && !trees.some((t) => Math.hypot(t.x - x, t.z - z) < r) && !PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < r + 16);
+const room = (x, z, r) => waterMask(x, z) < 0.02 && kerbGap(x, z, true) > Math.min(13, r + 1.5) && !solids.some((b) => b.kind !== 'tree' && hypot(b.x - x, b.z - z) < r + hypot(b.w, b.d) * 0.43) && !trees.some((t) => hypot(t.x - x, t.z - z) < r) && !PLACES.some((p) => hypot(p.x - x, p.z - z) < r + 16);
 const nearest = (x, z, r, far) => { for (let q = 0; q <= far; q += 4) for (let a = 0; a < 6.28; a += 0.4) { const X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q; if (room(X, Z, r)) return [X, Z]; } return null; };
 
 // ---------- landmarks: one for each part of town ----------

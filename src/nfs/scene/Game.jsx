@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { SoftShadows } from '@react-three/drei';
@@ -310,16 +310,29 @@ const Cost = () => {
   useFrame(({ gl }) => { gl.info.autoReset = false; rig.cost = { calls: gl.info.render.calls, tris: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, hidden: stats.hidden, cells: stats.watched }; gl.info.reset(); });
   return null;
 };
-// The loading screen stays until the car is in the yard, or for eight seconds if it is slow to arrive
-const Ready = () => { const n = useRef(-Infinity); useEffect(() => { const go = () => { if (n.current < 0) n.current = 0; }, t = setTimeout(go, 8000); file.then(go); return () => clearTimeout(t); }, []); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
+// Shaders are built for the kind of surface they draw to. With effects on, that is an off-screen one, so point at one before anything is built
+// (SoftShadows builds the lot as it starts) or every shader is built twice.
+const Aim = ({ at }) => { const gl = useThree((s) => s.gl); useEffect(() => { gl.setRenderTarget(at); }, [gl, at]); return null; };
+// The graphics card builds the shaders side by side while the page stays free, and nothing is drawn until they and the car are ready. Eight seconds at most.
+function Warm({ at, done }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let live = true; const wait = (ms) => new Promise((r) => setTimeout(r, ms)), build = async () => { gl.setRenderTarget(at); gl.compile(scene, camera); gl.setRenderTarget(null); while (live && gl.info.programs.some((p) => !p.isReady())) await wait(10); }; // all of them: compileAsync only waits for one shader per material
+    const all = async () => { build(); await file; for (let i = 0; i < 100 && !rig.lite; i++) await wait(10); if (live) await build(); }; // rig.lite: the car is in the scene
+    Promise.race([all().catch(() => {}), wait(8000)]).then(() => live && done());
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+const Ready = () => { const n = useRef(0); useFrame(() => { if (++n.current === 3 && get().mode === 'boot') set({ mode: 'menu', screen: 'title' }); }); return null; };
 
 export default function Game() {
-  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun;
+  const high = useGame((s) => s.settings.quality === 'high'), blur = useGame((s) => !s.settings.reduced && s.settings.blur !== 'off'), w = useGame((s) => WEATHER[s.settings.weather]) ?? WEATHER.sun, [warm, setWarm] = useState(false), at = useMemo(() => (high ? new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null), [high]);
   return (
-    <Canvas key={high ? 'hi' : 'lo'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
+    <Canvas key={high ? 'hi' : 'lo'} frameloop={warm ? 'always' : 'never'} dpr={high ? [1, 1.75] : [0.7, 1]} shadows={high} gl={{ antialias: !high, toneMapping: THREE.CustomToneMapping, toneMappingExposure: 1, powerPreference: 'high-performance', stencil: false }}
       camera={{ fov: 60, near: 0.25, far: 2600 }} aria-hidden="true">
       <fogExp2 attach="fog" color={w.haze[0]} density={w.fog * (high ? 1 : 1.45)} />
-      {high && <SoftShadows size={14} samples={12} focus={0.35} />}
+      <Aim at={at} />{high && <SoftShadows size={14} samples={12} focus={0.35} />}
       <Weather w={w} /><Sky /><Sun shadows={high && w.shadows} w={w} />{w.rain > 0 && <Rain count={high ? DROPS : DROPS / 2} />}
       <Ground blades={high ? [46, 150] : [24, 70]} /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
       <Traffic count={high ? 34 : 20} /><Life people={high ? 130 : 50} />
@@ -336,6 +349,7 @@ export default function Game() {
           <SMAA />
         </EffectComposer>
       )}
+      <Warm at={at} done={() => setWarm(true)} />
     </Canvas>
   );
 }

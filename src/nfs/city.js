@@ -16,6 +16,7 @@ export function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+export const hypot = (a, b) => Math.sqrt(a * a + b * b); // Math.hypot is many times slower, and laying out the city asks a million times
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -152,7 +153,7 @@ export const adj = Object.fromEntries(Object.keys(NODES).map((k) => [k, []]));
 const pads = [...RINGS.map((o) => ({ ...o, r: o.r + 8 })), ...Object.entries(NODES).filter(([id, n]) => n[2] < 0.4 && !/^[qb][A-Z]$/.test(id)).map(([, [x, z]]) => ({ x, z, r: 9 }))].map((o) => ({ ...o, y: base(o.x, o.z) }));
 function graded(x, z) {
   let sum = 0, y = 0, most = 0;
-  for (const o of pads) { const w = 1 - smooth(o.r, o.r + 55, Math.hypot(x - o.x, z - o.z)); if (w > 0) { const k = w / (1.0001 - w); sum += k; y += k * o.y; most = Math.max(most, w); } }
+  for (const o of pads) { const w = 1 - smooth(o.r, o.r + 55, hypot(x - o.x, z - o.z)); if (w > 0) { const k = w / (1.0001 - w); sum += k; y += k * o.y; most = Math.max(most, w); } }
   const b = base(x, z);
   return sum ? b + (y / sum - b) * most : b;
 }
@@ -255,10 +256,12 @@ export function roadsNear(x, z, rails = false) {
     const A = r.samples[i], B = r.samples[i + 1];
     const dx = B.x - A.x, dz = B.z - A.z;
     const raw = ((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1), t = clamp(raw, 0, 1);
-    const px = x - A.x - dx * t, pz = z - A.z - dz * t, dist = Math.hypot(px, pz);
-    let h = best.find((b) => b.road === r);
+    const px = x - A.x - dx * t, pz = z - A.z - dz * t, near = px * px + pz * pz;
+    let h; for (let n = 0; n < best.length; n++) if (best[n].road === r) { h = best[n]; break; }
+    if (h && near > h.dist * h.dist * 1.000001) continue; // plainly further: no need to ask how far
+    const dist = Math.hypot(px, pz);
     if (h && h.dist <= dist) continue;
-    if (!h) best.push(h = { road: r });
+    if (!h) best.push(h = { road: r, i, dist, lat: 0, tx: 0, tz: 0, y: 0, lift: 0, tunnel: false, walk: 0, med: false, end: false });
     const tx = A.tx + (B.tx - A.tx) * t, tz = A.tz + (B.tz - A.tz) * t;
     h.i = i; h.dist = dist; h.lat = Math.sign(px * -tz + pz * tx) * dist; h.tx = tx; h.tz = tz;
     h.y = A.y + (B.y - A.y) * t; h.lift = A.lift + (B.lift - A.lift) * t; h.tunnel = A.tunnel && B.tunnel;
@@ -460,21 +463,29 @@ function corners(b, m = 0) {
 }
 export const PLAZA = { x: -52.5, z: -45, w: 105, d: 90 };
 const reserved = [{ ...PLAZA, x: -53, w: 78, d: 62, yaw: 0 }]; // ground kept clear of buildings
+let widest = 0; // from the middle of the largest to its corner
 function addSolid(b) {
-  const r = Math.hypot(b.w, b.d) / 2 + 3;
+  const r = Math.hypot(b.w, b.d) / 2 + 3; widest = Math.max(widest, r);
   solids.push(b);
   insert(solidMap, b, b.x - r, b.x + r, b.z - r, b.z + r);
 }
 export const obstacle = (b) => { const m = Math.hypot(b.w, b.d) / 2 + 3; insert(solidMap, b, b.x - m, b.x + m, b.z - m, b.z + m); }; // solid, but too small to count as a building
 export const solidsNear = (x, z) => solidMap.get(key(x, z)) ?? [];
+// The corners of the two boxes in hand, written over each time: this runs a million times while the city is laid out
+const CA = new Float64Array(8), CB = new Float64Array(8);
+function fill(C, b, m) {
+  const c = Math.cos(b.yaw), s = Math.sin(b.yaw), w = b.w / 2 + m, d = b.d / 2 + m;
+  for (let i = 0; i < 4; i++) { const x = i < 2 ? w : -w, z = i % 3 ? -d : d; C[i * 2] = b.x + x * c + z * s; C[i * 2 + 1] = b.z - x * s + z * c; }
+}
+function apart(ax, az) { // is there a gap between them, looking along this line?
+  let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+  for (let i = 0; i < 8; i += 2) { const p = CA[i] * ax + CA[i + 1] * az, q = CB[i] * ax + CB[i + 1] * az; if (p < a0) a0 = p; if (p > a1) a1 = p; if (q < b0) b0 = q; if (q > b1) b1 = q; }
+  return a1 < b0 || b1 < a0;
+}
 function overlaps(a, b, m) {
-  if (Math.hypot(a.x - b.x, a.z - b.z) > (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) / 2 + m) return false;
-  const A = corners(a, m / 2), B = corners(b, m / 2);
-  for (const yaw of [a.yaw, b.yaw]) for (const [ax, az] of [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]]) {
-    const pa = A.map(([x, z]) => x * ax + z * az), pb = B.map(([x, z]) => x * ax + z * az);
-    if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
-  }
-  return true;
+  if (hypot(a.x - b.x, a.z - b.z) > (hypot(a.w, a.d) + hypot(b.w, b.d)) / 2 + m) return false;
+  fill(CA, a, m / 2); fill(CB, b, m / 2);
+  return !(apart(Math.cos(a.yaw), -Math.sin(a.yaw)) || apart(Math.sin(a.yaw), Math.cos(a.yaw)) || apart(Math.cos(b.yaw), -Math.sin(b.yaw)) || apart(Math.sin(b.yaw), Math.cos(b.yaw)));
 }
 // Distance from the nearest kerb (negative = on a road)
 export const kerbGap = (x, z, rails = false) => roadsNear(x, z, rails).reduce((m, h) => Math.min(m, h.dist - h.road.hw - (h.tunnel ? 10 : 0)), 14);
@@ -484,7 +495,9 @@ function fits(b, gap) {
     const lx = (i / nx - 0.5) * b.w, lz = (j / nz - 0.5) * b.d, x = b.x + lx * c + lz * s, z = b.z - lx * s + lz * c;
     if (kerbGap(x, z, true) < gap || waterMask(x, z) > 0.02 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 20) return false;
   }
-  return !solids.some((o) => overlaps(b, o, b.tight ? 1 : 2.5)) && !reserved.some((o) => overlaps(b, o, 2)) && !PLACES.some((p) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(b.w, b.d) / 2 + 9);
+  const m = b.tight ? 1 : 2.5, far = hypot(b.w, b.d) / 2 + widest + m; // most are nowhere near
+  for (const o of solids) if (Math.abs(o.x - b.x) < far && Math.abs(o.z - b.z) < far && overlaps(b, o, m)) return false;
+  return !reserved.some((o) => overlaps(b, o, 2)) && !PLACES.some((p) => hypot(b.x - p.x, b.z - p.z) < hypot(b.w, b.d) / 2 + 9);
 }
 
 for (const p of PLACES) {
@@ -552,7 +565,7 @@ export const GARAGE = { x: 168, z: 140, w: 48, d: 34, levels: 3, rise: 3.5 };
 for (const r of RINGS) addSolid({ x: r.x, z: r.z, w: 6, d: 6, h: 5, yaw: Math.PI / 4, y: land(r.x, r.z), kind: 'none' });
 
 // Everywhere else: lots along the kerb. What gets built depends on the district, the plot, and what already stands nearby.
-const alone = (use, x, z, r) => !solids.some((b) => b.use === use && Math.hypot(b.x - x, b.z - z) < r); // one service station per neighbourhood
+const alone = (use, x, z, r) => !solids.some((b) => b.use === use && hypot(b.x - x, b.z - z) < r); // one service station per neighbourhood
 const chance = (list) => { let t = R() * list.reduce((m, [n]) => m + n, 0); for (const [n, v] of list) if ((t -= n) < 0) return v; return list[0][1]; };
 const U = (a, b) => a + R() * (b - a);
 const LOT = { // use: [w, d, h] with d including the yard, then extras
@@ -647,7 +660,7 @@ for (let i = 0, n = 0; i < 400 && n < 9; i++) n += !!tryAdd({ x: 275 + R() * 310
 export const trees = [], lamps = [], boards = [];
 export const footing = (x, z) => ground(x, z, land(x, z) + 1).y;
 const clear = (x, z, r) => !reserved.slice(1).some((b) => overlaps({ x, z, w: r * 2, d: r * 2, yaw: 0 }, b, 0)) && !(r <= 2 ? solidsNear(x, z) : solids).some((b) => b.kind !== 'tree' && b.kind !== 'prop' && Math.abs(b.x - x) < 60 && Math.abs(b.z - z) < 60 && overlaps({ x, z, w: r * 2, d: r * 2, yaw: 0 }, b, 0));
-export const openSpot = (x, z, r) => clear(x, z, r) && !drives.some((d) => { const ax = x - d.x, az = z - d.z, u = ax * d.ux + az * d.uz; return u > 0 && u < d.len + 1 && Math.abs(az * d.ux - ax * d.uz) < d.half + r; }) && waterMask(x, z) < 0.02 && !PLACES.some((p) => Math.hypot(p.x - x, p.z - z) < 15);
+export const openSpot = (x, z, r) => clear(x, z, r) && !drives.some((d) => { const ax = x - d.x, az = z - d.z, u = ax * d.ux + az * d.uz; return u > 0 && u < d.len + 1 && Math.abs(az * d.ux - ax * d.uz) < d.half + r; }) && waterMask(x, z) < 0.02 && !PLACES.some((p) => hypot(p.x - x, p.z - z) < 15);
 for (const road of roads) for (let s = 60, side = 1; s < road.samples.at(-1).s; s += 90) { // roadside posters
   const p = road.samples[road.samples.findIndex((q) => q.s >= s)], off = road.hw + 9, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
   if (p.lift > 0.2 || boards.some((b) => Math.hypot(b.x - x, b.z - z) < 210) || kerbGap(x, z) < 7 || !openSpot(x, z, 6)) continue;

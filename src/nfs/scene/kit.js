@@ -94,11 +94,12 @@ export class Kit {
   quad(m, a, b, c, d, [u0, v0, u1, v1], col = [1, 1, 1]) {
     const o = this.out[m], { t } = this, k = o.p.length / 3;
     // from the diagonals, so a triangle (two corners the same) works too
-    const e = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
-    let nx = e[1] * f[2] - e[2] * f[1], ny = e[2] * f[0] - e[0] * f[2], nz = e[0] * f[1] - e[1] * f[0]; const l = Math.hypot(nx, ny, nz);
+    const e0 = c[0] - a[0], e1 = c[1] - a[1], e2 = c[2] - a[2], f0 = d[0] - b[0], f1 = d[1] - b[1], f2 = d[2] - b[2];
+    let nx = e1 * f2 - e2 * f1, ny = e2 * f0 - e0 * f2, nz = e0 * f1 - e1 * f0; const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
     if (l < 1e-7) return; // no area, nothing to draw; a zero normal would turn the whole screen black
     nx /= l; ny /= l; nz /= l;
-    for (const q of [a, b, c, d]) { o.p.push(t.x + q[0] * t.c + q[2] * t.s, t.y + q[1], t.z - q[0] * t.s + q[2] * t.c); o.n.push(nx * t.c + nz * t.s, ny, -nx * t.s + nz * t.c); o.c.push(col[0], col[1], col[2]); }
+    const X = nx * t.c + nz * t.s, Z = -nx * t.s + nz * t.c;
+    for (let i = 0; i < 4; i++) { const q = i === 0 ? a : i === 1 ? b : i === 2 ? c : d; o.p.push(t.x + q[0] * t.c + q[2] * t.s, t.y + q[1], t.z - q[0] * t.s + q[2] * t.c); o.n.push(X, ny, Z); o.c.push(col[0], col[1], col[2]); }
     o.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); o.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   uv(t, w, h, u = 0, v = 0) { const q = TILE[t]; if (q) return fold(q.i, u / q.m, v / q.m, (u + w) / q.m, (v + h) / q.m); const [v0, v1, m] = TRIMS[t]; return [u / m, v0, (u + w) / m, v1]; }

@@ -37,10 +37,23 @@ const nfsSlash = () => ({
   },
 });
 
+// Build only: /nfs asks for its 3D code along with the page, not after the menus have started.
+const nfsPreload = () => ({
+  name: 'nfs-preload',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { path: page, bundle }) {
+      if (!bundle || !page.includes('nfs')) return;
+      const game = Object.values(bundle).find((c) => c.type === 'chunk' && c.name === 'Game');
+      return [game.fileName, ...game.imports].filter((f) => !html.includes(f)).map((f) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `../${f}` }, injectTo: 'head' }));
+    },
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig({
   base: './', // Use relative paths for deployment
-  plugins: [react(), devApi(), nfsSlash()],
+  plugins: [react(), devApi(), nfsSlash(), nfsPreload()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

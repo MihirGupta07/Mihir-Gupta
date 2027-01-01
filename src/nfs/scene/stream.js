@@ -9,14 +9,15 @@ export const STEP = 1 / 128, BRIGHT = 1.5; // colours go up to 1.5, stored in a 
 const int = (v) => Math.max(-32767, Math.min(32767, Math.round(v)));
 
 export function pack({ p, n, uv, c, index }, centre) {
-  const N = p.length / 3, P = new Int16Array(N * 4), Q = new Int8Array(N * 4), g = new THREE.BufferGeometry();
-  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) { P[i * 4 + k] = int((p[i * 3 + k] - centre[k]) / STEP); Q[i * 4 + k] = Math.round(n[i * 3 + k] * 127); }
+  const N = p.length / 3, P = new Int16Array(N * 4), Q = new Int8Array(N * 4), g = new THREE.BufferGeometry(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) { const v = P[i * 4 + k] = int((p[i * 3 + k] - centre[k]) / STEP); if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; Q[i * 4 + k] = Math.round(n[i * 3 + k] * 127); }
   g.setAttribute('position', new THREE.BufferAttribute(P, 4)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 4, true));
   if (uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
   if (c) { const C = new Uint8Array(N * 4).fill(255); for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) C[i * 4 + k] = Math.min(255, Math.round((c[i * 3 + k] / BRIGHT) * 255)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); }
   g.setIndex(new THREE.BufferAttribute(N < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
-  g.computeBoundingSphere(); g.computeBoundingBox();
-  const { min, max } = g.boundingBox;
+  const { min, max } = g.boundingBox = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)), mid = min.clone().add(max).multiplyScalar(0.5); let r = 0;
+  for (let i = 0; i < N * 4; i += 4) r = Math.max(r, (P[i] - mid.x) ** 2 + (P[i + 1] - mid.y) ** 2 + (P[i + 2] - mid.z) ** 2);
+  g.boundingSphere = new THREE.Sphere(mid, Math.sqrt(r));
   return { geo: g, at: centre, box: new THREE.Box3(new THREE.Vector3(...centre).addScaledVector(min, STEP), new THREE.Vector3(...centre).addScaledVector(max, STEP)) };
 }
 
@@ -24,16 +25,24 @@ export function pack({ p, n, uv, c, index }, centre) {
 export function chunk(src, size = 160) {
   const pos = src.attributes.position.array, nor = src.attributes.normal.array, uv = src.attributes.uv?.array, col = src.attributes.color?.array;
   const ix = src.index?.array, count = ix ? ix.length : pos.length / 3, cells = new Map();
+  // Identical corners in a cell become one vertex. What makes them identical is written as W whole numbers, and looked up in one flat table: no strings, nothing to clean up
+  const W = 12, keys = new Int32Array((count + 1) * W), at = new Int32Array(count), mask = 2 ** Math.ceil(Math.log2(count * 2 + 2)) - 1, slot = new Int32Array(mask + 1); let made = 0;
   for (let i = 0; i < count; i += 3) {
-    const v = ix ? [ix[i], ix[i + 1], ix[i + 2]] : [i, i + 1, i + 2];
-    const cx = Math.floor((pos[v[0] * 3] + pos[v[1] * 3] + pos[v[2] * 3]) / 3 / size), cz = Math.floor((pos[v[0] * 3 + 2] + pos[v[1] * 3 + 2] + pos[v[2] * 3 + 2]) / 3 / size), key = `${cx},${cz}`;
-    let o = cells.get(key);
-    if (!o) cells.set(key, o = { cx, cz, p: [], n: [], uv: uv && [], c: col && [], index: [], seen: new Map() });
-    for (const j of v) { // identical corners become one vertex
-      const a = j * 3, b = j * 2, id = `${Math.round(pos[a] * 128)},${Math.round(pos[a + 1] * 128)},${Math.round(pos[a + 2] * 128)},${Math.round(nor[a] * 60)},${Math.round(nor[a + 1] * 60)},${Math.round(nor[a + 2] * 60)}${uv ? `,${uv[b].toFixed(3)},${uv[b + 1].toFixed(3)}` : ''}${col ? `,${Math.round(col[a] * 90)},${Math.round(col[a + 1] * 90)},${Math.round(col[a + 2] * 90)}` : ''}`;
-      let at = o.seen.get(id);
-      if (at === undefined) { at = o.p.length / 3; o.seen.set(id, at); o.p.push(pos[a], pos[a + 1], pos[a + 2]); o.n.push(nor[a], nor[a + 1], nor[a + 2]); uv && o.uv.push(uv[b], uv[b + 1]); col && o.c.push(col[a], col[a + 1], col[a + 2]); }
-      o.index.push(at);
+    const v0 = ix ? ix[i] : i, v1 = ix ? ix[i + 1] : i + 1, v2 = ix ? ix[i + 2] : i + 2;
+    const cx = Math.floor((pos[v0 * 3] + pos[v1 * 3] + pos[v2 * 3]) / 3 / size), cz = Math.floor((pos[v0 * 3 + 2] + pos[v1 * 3 + 2] + pos[v2 * 3 + 2]) / 3 / size), cell = cx * 4096 + cz;
+    let o = cells.get(cell);
+    if (!o) cells.set(cell, o = { cx, cz, p: [], n: [], uv: uv && [], c: col && [], index: [] });
+    for (let q = 0; q < 3; q++) {
+      const j = q === 0 ? v0 : q === 1 ? v1 : v2, a = j * 3, b = j * 2, k = made * W;
+      keys[k] = cell;
+      for (let d = 0; d < 3; d++) { keys[k + 1 + d] = Math.round(pos[a + d] * 128); keys[k + 4 + d] = Math.round(nor[a + d] * 60); if (col) keys[k + 9 + d] = Math.round(col[a + d] * 90); }
+      if (uv) { keys[k + 7] = Math.round(uv[b] * 1000); keys[k + 8] = Math.round(uv[b + 1] * 1000); }
+      let h = 0; for (let d = 0; d < W; d++) h = Math.imul(h ^ keys[k + d], 0x9E3779B1) ^ (h >>> 15);
+      h = (h ^ (h >>> 13)) & mask;
+      let hit = -1;
+      for (; slot[h]; h = (h + 1) & mask) { const s = slot[h] - 1; let d = 0; while (d < W && keys[s * W + d] === keys[k + d]) d++; if (d === W) { hit = s; break; } }
+      if (hit < 0) { hit = made++; slot[h] = made; at[hit] = o.p.length / 3; o.p.push(pos[a], pos[a + 1], pos[a + 2]); o.n.push(nor[a], nor[a + 1], nor[a + 2]); if (uv) o.uv.push(uv[b], uv[b + 1]); if (col) o.c.push(col[a], col[a + 1], col[a + 2]); }
+      o.index.push(at[hit]);
     }
   }
   return [...cells.values()].map((o) => { let lo = Infinity, hi = -Infinity; for (let i = 1; i < o.p.length; i += 3) { lo = Math.min(lo, o.p[i]); hi = Math.max(hi, o.p[i]); } return pack(o, [Math.round((o.cx + 0.5) * size), Math.round((lo + hi) / 2), Math.round((o.cz + 0.5) * size)]); });

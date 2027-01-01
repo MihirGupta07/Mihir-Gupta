@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { PROJECTS, PERSONAL_INFO } from '@/data/constants';
@@ -142,14 +142,15 @@ function Water() {
 
 // ---------- buildings ----------
 // Built by buildings.js in two levels of detail; each cell shows one or the other. Two materials cover all of it.
-function BuildingCell({ cell, size, mats, reach }) {
-  const refs = useRef([]);
-  const { parts, box } = useMemo(() => {
-    const box = new THREE.Box3(), at = [Math.round((cell.cx + 0.5) * size), 45, Math.round((cell.cz + 0.5) * size)];
-    const parts = ['near', 'far'].flatMap((lod) => ['wall', 'front'].map((m) => { const g = cell[lod][m]; if (!g.index.length) return null; const o = pack(g, at); box.union(o.box); return { ...o, lod, m }; })).filter(Boolean);
-    return { parts, box };
-  }, [cell, size]);
-  useEffect(() => { const off = parts.map((p, i) => watch(refs.current[i], box, true, p.lod === 'near' ? reach : Infinity, p.lod === 'near' ? 0 : reach)); return () => off.forEach((f) => f()); }, [parts, box, reach]);
+// Only the cells you start among are built in detail while loading. The rest follow one a frame, nearest first, and show their plain version until then.
+const away = (c, size, p) => Math.max(Math.abs((c.cx + 0.5) * size - p.x), Math.abs((c.cz + 0.5) * size - p.z)) - size / 2;
+function BuildingCell({ cell, size, mats, reach, queue }) {
+  const refs = useRef([]), [fine, setFine] = useState(() => away(cell, size, rig.car) < 40);
+  const make = (lod, g) => ['wall', 'front'].filter((m) => g[m].index.length).map((m) => ({ ...pack(g[m], [Math.round((cell.cx + 0.5) * size), 45, Math.round((cell.cz + 0.5) * size)]), lod, m }));
+  const far = useMemo(() => make('far', cell.far), [cell, size]), near = useMemo(() => (fine ? make('near', cell.near()) : []), [cell, size, fine]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (fine) return; const job = { cell, go: () => setFine(true) }; queue.add(job); return () => queue.delete(job); }, [cell, fine, queue]);
+  const parts = [...far, ...near];
+  useEffect(() => { const box = parts.reduce((b, p) => b.union(p.box), new THREE.Box3()), off = parts.map((p, i) => watch(refs.current[i], box, true, p.lod === 'near' ? reach : Infinity, p.lod === 'near' || !fine ? 0 : reach)); return () => off.forEach((f) => f()); }, [far, near, reach]); // eslint-disable-line react-hooks/exhaustive-deps
   return parts.map((p, i) => <mesh key={i} ref={(o) => { refs.current[i] = o; }} geometry={p.geo} material={mats[p.m]} position={p.at} scale={STEP} castShadow receiveShadow />);
 }
 
@@ -170,7 +171,9 @@ export function Buildings({ reach = 90 }) {
     }
     return { cells, size, mats: { wall, front }, props: props.geo(), names: plates.geo(), board: surface(std({ map: board.map, emissive: '#ffffff', emissiveMap: board.map, emissiveIntensity: 1.1, roughness: 0.6 }), { glow: 1 }) };
   }, []);
-  return <>{m.cells.map((c) => <BuildingCell key={`${c.cx},${c.cz}`} cell={c} size={m.size} mats={m.mats} reach={reach} />)}<Chunks geo={m.props} mat={m.mats.wall} cast /><Props mats={m.mats} reach={reach} /><mesh geometry={m.names} material={m.board} castShadow /></>;
+  const queue = useMemo(() => new Set(), []);
+  useFrame(({ camera }) => { let next = null, least = Infinity; for (const j of queue) { const d = away(j.cell, m.size, camera.position); if (d < least) { least = d; next = j; } } if (next) { queue.delete(next); next.go(); } });
+  return <>{m.cells.map((c) => <BuildingCell key={`${c.cx},${c.cz}`} cell={c} size={m.size} mats={m.mats} reach={reach} queue={queue} />)}<Chunks geo={m.props} mat={m.mats.wall} cast /><Props mats={m.mats} reach={reach} /><mesh geometry={m.names} material={m.board} castShadow /></>;
 }
 
 // ---------- street props ----------
@@ -191,6 +194,7 @@ function Props({ mats, reach }) {
       }
       const any = Object.values(ids).find((i) => m in i)[m];
       for (let i = 0; i < SLOTS; i++) { b.addInstance(any); b.setVisibleAt(i, false); }
+      b.setColorAt(0, WHITE); // coloured from the start, or its shader is built now and again on the first frame
       b.sortObjects = false; b.frustumCulled = false; b.castShadow = b.receiveShadow = true;
       return { b, m, used: 0 };
     });
@@ -255,7 +259,7 @@ function nameBoard(p, title) { // no place: the car park, or a landmark with its
 // The markers you pull into: a ring on the ground and a beam you can see down the street. All of them in two draws.
 const DIM = new THREE.Color('#c78a2a'), AMBER = new THREE.Color('#ffb01f'), WHITE = new THREE.Color('#ffffff'), GREEN = new THREE.Color('#5dff8c');
 export function Places() {
-  const ring = useRef(), beam = useRef();
+  const ring = useRef(), beam = useRef(); useLayoutEffect(() => { ring.current.setColorAt(0, DIM); beam.current.setColorAt(0, DIM); }, []);
   const g = useMemo(() => {
     const tube = new THREE.CylinderGeometry(2.6, 2.6, 1, 20, 1, true).translate(0, 0.5, 0), k = new THREE.InstancedBufferAttribute(new Float32Array(PLACES.length), 1);
     tube.setAttribute('k', k);

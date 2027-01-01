@@ -5,8 +5,9 @@ export class Builder {
   p = []; uv = []; c = [];
   constructor(trims) { this.trims = trims; } // rows of the trim sheet: { name: [v0, v1, metres per repeat] }
   tri(a, b, c, uv, col = [1, 1, 1]) {
-    this.p.push(...a, ...b, ...c); this.uv.push(...uv);
-    this.c.push(...col, ...col, ...col);
+    const { p, c: C } = this; // one number after another: spreading leaves garbage, and there are half a million of these at load
+    p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); this.uv.push(uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]);
+    for (let i = 0; i < 3; i++) C.push(col[0], col[1], col[2]);
   }
   // corners counter-clockwise seen from outside
   quad(a, b, c, d, uv, col) {

@@ -1,5 +1,5 @@
 // Trees and the grass at their feet. Every species shares one sheet of leaves and one bark, so near trees are two draws and far ones a third.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { compose } from './City';
@@ -81,10 +81,11 @@ export function Trees({ reach = 130 }) {
   const g = useMemo(() => {
     const models = NAMES.map(grow), sheet = leafSheet(), photo = photograph(gl, models, sheet);
     const mats = { leaf: std({ map: sheet, alphaTest: 0.45, side: THREE.DoubleSide }, { sss: 1, sway: 1 }), wood: std({ vertexColors: true }, {}) };
-    const near = ['leaf', 'wood'].map((part) => { const b = new THREE.BatchedMesh(POOL, models.reduce((n, m) => n + m[part].attributes.position.count, 0), 0, mats[part]), ids = models.map((m) => b.addGeometry(m[part])); for (let i = 0; i < POOL; i++) { b.addInstance(ids[0]); b.setVisibleAt(i, false); } b.sortObjects = false; b.frustumCulled = false; b.castShadow = b.receiveShadow = true; return { b, ids }; });
+    const near = ['leaf', 'wood'].map((part) => { const b = new THREE.BatchedMesh(POOL, models.reduce((n, m) => n + m[part].attributes.position.count, 0), 0, mats[part]), ids = models.map((m) => b.addGeometry(m[part])); for (let i = 0; i < POOL; i++) { b.addInstance(ids[0]); b.setVisibleAt(i, false); } if (part === 'leaf') b.setColorAt(0, mats.leaf.color); b.sortObjects = false; b.frustumCulled = false; b.castShadow = b.receiveShadow = true; return { b, ids }; });
     const cards = new THREE.PlaneGeometry(CARD[0], CARD[1]).translate(0, CARD[1] / 2 + CARD[2], 0), kind = new THREE.InstancedBufferAttribute(new Float32Array(trees.length), 1); cards.setAttribute('kind', kind);
     return { near, photo, cards, kind, mat: std({ map: photo.texture, alphaTest: 0.4, side: THREE.DoubleSide }, { sss: 0.7, billboard: NAMES.length }), used: 0 };
   }, [gl]);
+  useLayoutEffect(() => { far.current.setColorAt(0, g.mat.color); }, [g]); // coloured from the start, or its shader is built twice
   useEffect(() => () => { g.photo.dispose(); g.near.forEach((q) => q.b.dispose()); }, [g]);
   useFrame(({ camera }) => {
     if (!moved(last.current, camera.position, 5)) return;

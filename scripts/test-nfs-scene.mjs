@@ -67,8 +67,8 @@ console.log(`occlusion: ${(hidden / views).toFixed(0)} of ${boxes.length} cells 
 
 // --- buildings: sound geometry, the same every time, and as opaque as the occlusion test believes ---
 const built = buildAll(); let near = 0, far = 0;
-for (const cell of built.cells) for (const lod of ['near', 'far']) for (const m of ['wall', 'front']) {
-  const g = cell[lod][m]; if (lod === 'near') near += g.index.length / 3; else far += g.index.length / 3;
+for (const cell of built.cells) for (const [lod, parts] of [['near', cell.near()], ['far', cell.far]]) for (const m of ['wall', 'front']) {
+  const g = parts[m]; if (lod === 'near') near += g.index.length / 3; else far += g.index.length / 3;
   for (const k of ['p', 'n', 'uv', 'c']) assert.ok(g[k].every(Number.isFinite), `${k} has a hole in it`);
   for (let i = 0; i < g.n.length; i += 3) assert.ok(Math.abs(Math.hypot(g.n[i], g.n[i + 1], g.n[i + 2]) - 1) < 0.01, 'a normal without a direction blacks out the screen');
   for (let i = 0; i < g.uv.length; i++) assert.ok(g.uv[i] >= -2.01 && g.uv[i] < 256, 'uv outside the sheet');
