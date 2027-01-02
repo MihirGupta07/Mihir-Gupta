@@ -1,5 +1,7 @@
 // Every vehicle in the city, parked or moving, drawn with the building kit. k.fine is the version you drive past.
 // Origin on the ground, front to +z, painted near white: the colour is multiplied in later. No three.js, so Node can use it.
+// Those with `real` are drawn from a model (models.js) once it is there, and by the code below until then.
+import { model } from './models.js';
 
 const INK = [0.05, 0.05, 0.05], GREY = [0.34, 0.34, 0.32], WHITE = [0.8, 0.78, 0.7], RED = [0.45, 0.05, 0.03], GLASS = [0.045, 0.055, 0.06], BODY = [0.9, 0.9, 0.9];
 export const round = (k, n, far = 5) => (k.fine ? n : far);
@@ -9,7 +11,7 @@ export const wheel = (k, x, y, z, r, w, n = 10) => { // axle along x
 };
 
 // Parts that keep their own colour whatever the car is painted: glass, lamps, rubber, bumpers. carPaint() in shading.js reads the marker, and takes v as the roughness
-const raw = (k, rough, draw) => { const o = k.out.wall.uv, n = o.length; draw(); for (let i = n; i < o.length; i += 2) { o[i] = -9; o[i + 1] = rough; } };
+export const raw = (k, rough, draw, yes = true) => { const o = k.out.wall.uv, n = o.length; draw(); if (yes) for (let i = n; i < o.length; i += 2) { o[i] = -9; o[i + 1] = rough; } };
 const RUBBER = [0.022, 0.021, 0.02], ALLOY = [0.34, 0.35, 0.36], STEEL = [0.2, 0.2, 0.2], PLASTIC = [0.05, 0.05, 0.052], CHROME = [0.55, 0.55, 0.53], HEADLAMP = [0.3, 0.33, 0.35], TAIL = [0.34, 0.012, 0.01], DARK = [0.012, 0.014, 0.016];
 
 // A wheel on the axis x, outside towards +x, radius and width 1: scaled to fit, and turned by Traffic.jsx when it rolls
@@ -18,8 +20,9 @@ export function roller(k, spokes = 5) {
   raw(k, 0.85, () => { for (let i = 0; i < n; i++) { k.quad('wall', P(i, 1, -0.5), P(i, 1, 0.4), P(i + 1, 1, 0.4), P(i + 1, 1, -0.5), [0, 0, 1, 1], RUBBER); k.quad('wall', P(i, 1, 0.4), P(i, 0.7, 0.5), P(i + 1, 0.7, 0.5), P(i + 1, 1, 0.4), [0, 0, 1, 1], RUBBER); } });
   raw(k, 0.3, () => { for (let i = 0; i < n; i++) { const on = Math.floor((i * spokes * 2) / n) % 2 === 0, c = k.fine ? (on ? ALLOY : DARK) : STEEL, d = on ? 0.36 : 0.05; if (k.fine) k.quad('wall', P(i, 0.7, 0.5), P(i, 0.62, 0.4), P(i + 1, 0.62, 0.4), P(i + 1, 0.7, 0.5), [0, 0, 1, 1], ALLOY); k.quad('wall', P(i, k.fine ? 0.62 : 0.7, 0.4), [d, 0, 0], [d, 0, 0], P(i + 1, k.fine ? 0.62 : 0.7, 0.4), [0, 0, 1, 1], c); } });
 }
-const fit = (k, list) => { for (const [x, r, z, w, spokes] of list) for (const s of [-1, 1]) { // the same wheel, standing still and part of the body
-  const o = k.out.wall, n = o.p.length; roller(k, spokes); const { t } = k;
+export const wheelOf = (k, name, spokes) => { if (k.plain || !model(k, `${name} wheel`)) roller(k, spokes); };
+const fit = (k, list, name) => { for (const [x, r, z, w, spokes] of list) for (const s of [-1, 1]) { // the same wheel, standing still and part of the body
+  const o = k.out.wall, n = o.p.length; if (k.fine) wheelOf(k, name, spokes); else roller(k, spokes); const { t } = k;
   for (let i = n; i < o.p.length; i += 3) { const q = [s * (x + (o.p[i] - t.x) * w), r + (o.p[i + 1] - t.y) * r, z + s * (o.p[i + 2] - t.z) * r], m = [s * o.n[i], o.n[i + 1], s * o.n[i + 2]]; o.p[i] = t.x + q[0]; o.p[i + 1] = t.y + q[1]; o.p[i + 2] = t.z + q[2]; o.n[i] = m[0]; o.n[i + 2] = m[2]; }
 } };
 
@@ -98,20 +101,27 @@ function lorry(k) {
 
 // L, W: size. mass: how hard it is to shove, a car being 1. go: acceleration, m/s2. lamps: [x, height, how far forward, how far back]
 // wheels: [x, radius, z, width, spokes] of each axle's pair. Whoever moves the vehicle sets k.noWheels and draws them itself
-const shape = ({ draw: body, ...o }) => ({ L: 4.2, W: 1.78, mass: 1, go: 3.6, ...o, draw: (k) => { body(k); if (!k.noWheels) fit(k, o.wheels); } });
+// k.plain: always the one drawn in code, for a car that is part of a building
+const shape = ({ draw: body, ...o }) => ({ L: 4.2, W: 1.78, mass: 1, go: 3.6, ...o, draw(k, name) { if (k.plain || !this.real || !model(k, k.fine ? name : `${name} far`)) body(k); if (!k.noWheels) fit(k, o.wheels, name); } });
+// Where the wheels and lamps of the models are, as measured from them. lamps: [x, height, forward, back, height at the back, x at the back]
+const real = (L, W, axles, lamps, o = {}) => ({ real: true, L, W, wheels: axles.map(([x, r, z, w]) => [x, r, z, w, 10]), lamps, ...o });
 const saloon = (o, { more, ...rest } = {}) => { const r = o.r ?? 0.32, X = o.W / 2; return shape({ L: o.L, W: o.W, wheels: axles(o).map((z) => [X - 0.115, r, z, 0.2, o.spokes ?? 5]), lamps: [X * 0.69, (o.h ?? 0.78) - (o.nose ?? 0.06) - 0.15, o.L / 2 - 0.07, o.L / 2 - 0.06, (o.h ?? 0.78) - 0.15], ...rest, draw: (k) => { car(k, BODY, o); more?.(k); } }); };
 const heavy = [[0.98, 0.46, 2.3, 0.28, 8], [0.98, 0.46, -2, 0.42, 8]], rides = (D, X) => [[X - 0.13, 0.46, D * 0.6, 0.26, 8], [X - 0.13, 0.46, -D * 0.56, 0.26, 8]];
+const MID = [[0.759, 0.312, 1.45, 0.232], [0.759, 0.312, -1.338, 0.232]], BIG = [[0.773, 0.32, 1.523, 0.25], [0.773, 0.32, -1.333, 0.25]], BOX = [[0.833, 0.351, 1.804, 0.27], [0.833, 0.351, -1.331, 0.27]];
 export const FLEET = {
-  sedan: saloon({ L: 4.55, W: 1.78, H: 1.4 }), hatch: saloon({ L: 3.85, W: 1.7, cab: [-1.2, 0.5], rear: 0.34, H: 1.42, cp: 0.24, spokes: 7, strip: PLASTIC }), coupe: saloon({ L: 4.35, W: 1.8, H: 1.27, cab: [-0.85, 0.2], rear: 0.85, screen: 0.78, cp: 0.34, nose: 0.1, twoDoor: true }, { go: 5 }),
-  wagon: saloon({ L: 4.65, W: 1.78, cab: [-1.95, 0.65], rear: 0.22, H: 1.45, cp: 0.16, trim: PLASTIC, strip: PLASTIC, spokes: 8 }), suv: saloon({ L: 4.6, W: 1.9, h: 0.96, cab: [-1.95, 0.6], rear: 0.16, H: 1.78, screen: 0.5, r: 0.38, cp: 0.2, nose: 0.04, trim: PLASTIC, strip: PLASTIC, spokes: 6 }, { mass: 1.4 }),
-  pickup: saloon({ L: 5.1, W: 1.9, h: 0.96, cab: [-0.5, 0.75], H: 1.74, rear: 0.1, screen: 0.5, r: 0.38, cp: 0.14, nose: 0.04, trim: CHROME, spokes: 6, twoDoor: true }, { mass: 1.4, more: (k) => raw(k, 0.8, () => k.box(0, 1.03, -1.55, 1.55, 0.075, 1.75, 'plain', DARK, 't')) }),
-  classic: saloon({ L: 5.15, W: 1.88, h: 0.82, cab: [-1.05, 0.55], H: 1.4, rear: 0.5, screen: 0.5, cp: 0.42, nose: 0.01, trim: CHROME, strip: CHROME, spokes: 10 }, { go: 2.8 }), // a long American saloon, twenty years old
-  taxi: saloon({ L: 5.05, W: 1.86, h: 0.82, cab: [-1.05, 0.55], H: 1.42, rear: 0.5, cp: 0.34, nose: 0.02, trim: PLASTIC, spokes: 10 }, { paint: [0.85, 0.5, 0.06], more: (k) => raw(k, 0.3, () => { k.box(0, 1.43, -0.15, 0.7, 0.17, 0.24, 'plain', [1.2, 1.2, 1.1]); if (k.fine) for (let i = 0; i < 20; i++) k.box(0, 0.62 + (i % 2) * 0.055, 0.52 - i * 0.055, 1.866, 0.055, 0.055, 'plain', DARK, 'lr'); }) }),
-  van: saloon({ L: 4.95, W: 1.96, h: 1.02, cab: [-2.3, 1.2], H: 2.12, rear: 0.06, screen: 0.66, r: 0.34, cp: 0.1, nose: 0.02, trim: PLASTIC, panel: true, spokes: 9 }, { mass: 1.6, go: 2.8 }),
+  sedan: saloon({ L: 4.55, W: 1.78, H: 1.4 }, real(4.54, 1.74, [[0.724, 0.298, 1.303, 0.208], [0.724, 0.298, -1.293, 0.208]], [0.48, 0.63, 2.06, 2.13, 0.68, 0.56])),
+  midsize: saloon({ L: 4.95, W: 1.82, h: 0.8, cab: [-1.05, 0.5], H: 1.39, rear: 0.6, screen: 0.6 }, real(4.95, 1.82, MID, [0.53, 0.645, 2.24, 2.27, 0.73, 0.6])), hatch: saloon({ L: 3.85, W: 1.7, cab: [-1.2, 0.5], rear: 0.34, H: 1.42, cp: 0.24, spokes: 7, strip: PLASTIC }), coupe: saloon({ L: 4.35, W: 1.8, H: 1.27, cab: [-0.85, 0.2], rear: 0.85, screen: 0.78, cp: 0.34, nose: 0.1, twoDoor: true }, { go: 5 }),
+  wagon: saloon({ L: 5.02, W: 1.78, cab: [-2.1, 0.55], rear: 0.22, H: 1.41, cp: 0.16, trim: PLASTIC, strip: PLASTIC, spokes: 8 }, real(5.02, 1.78, [[0.731, 0.303, 1.418, 0.223], [0.731, 0.303, -1.234, 0.223]], [0.6, 0.695, 2.15, 2.36, 0.68, 0.65])), suv: saloon({ L: 4.6, W: 1.9, h: 0.96, cab: [-1.95, 0.6], rear: 0.16, H: 1.78, screen: 0.5, r: 0.38, cp: 0.2, nose: 0.04, trim: PLASTIC, strip: PLASTIC, spokes: 6 }, { mass: 1.4 }),
+  pickup: saloon({ L: 5.1, W: 1.9, h: 0.96, cab: [-0.5, 0.75], H: 1.74, rear: 0.1, screen: 0.5, r: 0.38, cp: 0.14, nose: 0.04, trim: CHROME, spokes: 6, twoDoor: true }, { mass: 1.4, ...real(5.15, 1.82, [[0.713, 0.351, 1.713, 0.269], [0.713, 0.351, -1.301, 0.269]], [0.59, 0.87, 2.42, 2.49, 0.87, 0.74]), more: (k) => raw(k, 0.8, () => k.box(0, 1.03, -1.55, 1.55, 0.075, 1.75, 'plain', DARK, 't')) }),
+  classic: saloon({ L: 5.15, W: 1.88, h: 0.82, cab: [-1.05, 0.55], H: 1.4, rear: 0.5, screen: 0.5, cp: 0.42, nose: 0.01, trim: CHROME, strip: CHROME, spokes: 10 }, { go: 2.8, ...real(5.15, 1.88, BIG, [0.58, 0.66, 2.36, 2.42, 0.69, 0.67]) }), // a long American saloon, twenty years old
+  taxi: saloon({ L: 5.05, W: 1.86, h: 0.82, cab: [-1.05, 0.55], H: 1.42, rear: 0.5, cp: 0.34, nose: 0.02, trim: PLASTIC, spokes: 10 }, { paint: [0.85, 0.5, 0.06], ...real(5.18, 1.88, BIG, [0.58, 0.66, 2.36, 2.42, 0.69, 0.67]), more: (k) => raw(k, 0.3, () => { k.box(0, 1.43, -0.15, 0.7, 0.17, 0.24, 'plain', [1.2, 1.2, 1.1]); if (k.fine) for (let i = 0; i < 20; i++) k.box(0, 0.62 + (i % 2) * 0.055, 0.52 - i * 0.055, 1.866, 0.055, 0.055, 'plain', DARK, 'lr'); }) }),
+  van: saloon({ L: 4.95, W: 1.96, h: 1.02, cab: [-2.3, 1.2], H: 2.12, rear: 0.06, screen: 0.66, r: 0.34, cp: 0.1, nose: 0.02, trim: PLASTIC, panel: true, spokes: 9 }, { mass: 1.6, go: 2.8, ...real(4.9, 1.96, BOX, [0.67, 0.965, 2.41, 2.38, 0.88, 0.76]) }),
+  police: saloon({ L: 5, W: 1.84, h: 0.8, cab: [-1.05, 0.5], H: 1.4, rear: 0.6, screen: 0.6 }, { paint: [0.5, 0.5, 0.52], go: 5, ...real(5, 1.84, MID, [0.5, 0.645, 2.26, 2.27, 0.73, 0.6]) }),
+  ambulance: saloon({ L: 5, W: 1.98, h: 1.02, cab: [-2.3, 1.2], H: 2.26, rear: 0.06, screen: 0.66, r: 0.34, cp: 0.1, panel: true }, { paint: [0.85, 0.85, 0.83], mass: 1.8, go: 3, ...real(5, 1.98, BOX, [0.66, 0.965, 2.41, 2.38, 0.87, 0.75]) }),
   stepvan: shape({ L: 5.6, W: 2.05, mass: 2, go: 2.4, wheels: rides(2.8, 1.025), paint: [0.5, 0.42, 0.33], lamps: [0.78, 0.75, 2.8, 2.8], draw: (k) => { coach(k, { L: 5.6, W: 2.05, H: 2.65, sill: 1.35, top: 2, bars: 2 }); k.box(0, 1.3, -0.75, 2.1, 0.75, 4, 'plain', BODY, 'lr'); if (k.fine) for (const s of [-1, 1]) k.box(0, 1.45, -0.9, 2.12, 0.3, 2.4, 'plain', [0.3, 0.12 + s * 0.02, 0.05], 'lr'); } }),
   bus: shape({ L: 10.4, W: 2.46, mass: 5, go: 1.5, wheels: rides(5.2, 1.23), paint: [0.72, 0.68, 0.56], lamps: [0.95, 0.72, 5.2, 5.2], draw: (k) => { coach(k, { L: 10.4, W: 2.46, H: 2.95, sill: 1.25, top: 2.25, bars: 8, doors: 2 }); k.box(0, 0.75, 0, 2.48, 0.34, 10.42, 'plain', [0.08, 0.2, 0.17], 'fblr'); k.box(0, 2.42, 5.2, 1.7, 0.34, 0.05, 'plain', [0.9, 0.5, 0.08], 'f'); k.box(0, 2.95, -2.6, 1.6, 0.24, 2.2, 'plain', GREY); } }),
-  truck: shape({ L: 6.6, W: 2.4, mass: 3.4, go: 1.7, wheels: heavy, lamps: [0.8, 0.9, 3.2, 3.24], draw: (k) => { lorry(k); k.box(0, 0.85, -0.85, 2.36, 2.35, 4.7, 'ribs', [0.75, 0.73, 0.67]); if (k.fine) for (const s of [-1, 1]) k.box(s * 0.6, 0.95, -3.22, 1.1, 2.1, 0.04, 'plain', [0.62, 0.6, 0.55], 'blrt'); } }),
+  truck: shape({ mass: 3.4, go: 1.7, ...real(5.88, 2.16, [[0.899, 0.356, 1.873, 0.251], [0.876, 0.356, -1.472, 0.436]], [0.8, 0.915, 2.78, 2.77, 0.6, 0.66]), draw: (k) => { lorry(k); k.box(0, 0.85, -0.85, 2.36, 2.35, 4.7, 'ribs', [0.75, 0.73, 0.67]); if (k.fine) for (const s of [-1, 1]) k.box(s * 0.6, 0.95, -3.22, 1.1, 2.1, 0.04, 'plain', [0.62, 0.6, 0.55], 'blrt'); } }), // without its model it is a little longer than it says
   tipper: shape({ L: 6.6, W: 2.4, mass: 4, go: 1.5, wheels: heavy, lamps: [0.8, 0.9, 3.2, 3.24], draw: (k) => { lorry(k); const c = [0.42, 0.24, 0.07]; for (const s of [-1, 1]) k.box(s * 1.12, 0.9, -0.95, 0.12, 1.15, 4.5, 'steel', c); for (const z of [-3.15, 1.25]) k.box(0, 0.9, z, 2.34, 1.25, 0.12, 'steel', c); k.box(0, 0.86, -0.95, 2.2, 0.75, 4.4, 'gravel', [0.3, 0.26, 0.2], 't'); k.box(0, 2.1, 1.7, 2.1, 0.08, 1.1, 'plain', c, 'fblrtu'); } }),
   flatbed: shape({ L: 6.6, W: 2.4, mass: 3, go: 1.8, wheels: heavy, lamps: [0.8, 0.9, 3.2, 3.24], draw: (k) => { lorry(k); k.box(0, 0.85, -0.9, 2.36, 0.2, 4.6, 'planks', [0.36, 0.24, 0.14]); k.box(0, 1.05, 1.3, 2.3, 0.9, 0.1, 'steel', GREY); for (let i = 0; i < 3; i++) k.box((i - 1) * 0.72, 1.05, -1, 0.6, 0.5 + (i % 2) * 0.35, 3.6, 'steel', [0.3, 0.2, 0.13]); } }),
 };
-export const draw = (k, name) => FLEET[name].draw(k);
+export const draw = (k, name) => FLEET[name].draw(k, name);

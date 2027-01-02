@@ -1,0 +1,63 @@
+street.bin and street.webp are adapted from these 20 models, each licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+"Rusty Old Newspaper Vending Machine" by chrisg4919 (https://sketchfab.com/chrisg4919)
+https://sketchfab.com/3d-models/rusty-old-newspaper-vending-machine-29cca5a8e99e438c8fb644d1aea3587e
+
+"Conquer '89 Pickup - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/conquer-89-pickup-low-poly-model-6c48c94be8974dc7a5932f697c0ba68f
+
+"Fairheaven SW '84 - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/fairheaven-sw-84-low-poly-model-aa0becb6e854422596cac6b21bf79787
+
+"Illinois '90 - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/illinois-90-low-poly-model-d604871eee5b4181bb298163b0b675b7
+
+"Illinois '90 Taxi #1 - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/illinois-90-taxi-1-low-poly-model-72d91f4bce814818b3cd1f2de60f8ef2
+
+"Kiri '94 - Low Poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/kiri-94-low-poly-model-b92072c8cd9d4ee6b3c0be45de48223c
+
+"LCT 3000 '07- Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/lct-3000-07-low-poly-model-3be03b6a43aa41898c9ca806b8787052
+
+"Murphy '92 - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/murphy-92-low-poly-model-bae7fbb58bc04de1ab2d62cd056a4652
+
+"Murphy '97 Cruiser - Low Poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/murphy-97-cruiser-low-poly-model-31f0ac0f03ad42e3bbf236b3ecb2049e
+
+"Shvan '92 - Low poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/shvan-92-low-poly-model-09d718c9cf72401b8534d265a06a803f
+
+"Shvan '92 Ambulance - Low Poly model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky)
+https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484
+
+"Modular Chain Link Fence Set" by FrodoUndead (https://sketchfab.com/FrodoUndead)
+https://sketchfab.com/3d-models/modular-chain-link-fence-set-bd85a8005ff0403cab2f1e9845016b8f
+
+"Road Signs" by FrodoUndead (https://sketchfab.com/FrodoUndead)
+https://sketchfab.com/3d-models/road-signs-c39bf97110494b5db3de84165211f592
+
+"Metal Billboard Advertising Single Sided [Free]" by Jotrain Models (https://sketchfab.com/Jotrain)
+https://sketchfab.com/3d-models/metal-billboard-advertising-single-sided-free-33c164cf9e4346d1b48eb0c49cb2643f
+
+"Fire hydrant" by Just8 (https://sketchfab.com/Just8)
+https://sketchfab.com/3d-models/fire-hydrant-0ee448662c3d47d2887e92f15ac71c78
+
+"Various Low-Poly Street Lights" by KMB3D (https://sketchfab.com/kmb_jr)
+https://sketchfab.com/3d-models/various-low-poly-street-lights-1173b0c4d9b0400bbeaafbee0e94ca59
+
+"Bus Stop Shelter" by R3indeer (https://sketchfab.com/R3indeer)
+https://sketchfab.com/3d-models/bus-stop-shelter-bca23ba2d6794c4aab20c9a3d6e01b6a
+
+"Abandoned street lights pack" by sergeilihandristov (https://sketchfab.com/sergeilihandristov)
+https://sketchfab.com/3d-models/abandoned-street-lights-pack-c853eca300e8435d8fe9206bcb524eda
+
+"Dumpster" by txnomod (https://sketchfab.com/txnomod)
+https://sketchfab.com/3d-models/dumpster-337b3a4424b745699cda776545070e04
+
+"Street and City Props Dumpster Traffic Light" by VR.Space (https://sketchfab.com/vrspace01)
+https://sketchfab.com/3d-models/street-and-city-props-dumpster-traffic-light-27a6775c51e44bfda8e1ac8725eb3e9e
+
+Changes: simplified, resized and cut into parts; interiors, badges and small parts left out; textures put on one sheet and some of them recoloured; speed limits and number plates repainted.

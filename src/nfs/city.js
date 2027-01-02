@@ -472,6 +472,7 @@ function addSolid(b) {
   insert(solidMap, b, b.x - r, b.x + r, b.z - r, b.z + r);
 }
 export const obstacle = (b) => { const m = Math.hypot(b.w, b.d) / 2 + 3; insert(solidMap, b, b.x - m, b.x + m, b.z - m, b.z + m); }; // solid, but too small to count as a building
+export const unhit = (b) => { for (const l of solidMap.values()) if (l.includes(b)) l.splice(l.indexOf(b), 1); };
 export const solidsNear = (x, z) => solidMap.get(key(x, z)) ?? [];
 // The corners of the two boxes in hand, written over each time: this runs a million times while the city is laid out
 const CA = new Float64Array(8), CB = new Float64Array(8);
@@ -667,7 +668,7 @@ for (const road of roads) for (let s = 60, side = 1; s < road.samples.at(-1).s; 
   const p = road.samples[road.samples.findIndex((q) => q.s >= s)], off = road.hw + 9, x = p.x - p.tz * side * off, z = p.z + p.tx * side * off;
   if (p.lift > 0.2 || boards.some((b) => Math.hypot(b.x - x, b.z - z) < 210) || kerbGap(x, z) < 7 || !openSpot(x, z, 6)) continue;
   const b = { x, z, y: land(x, z), yaw: Math.atan2(p.tz * side - p.tx * 1.2, -p.tx * side - p.tz * 1.2) };
-  boards.push(b); addSolid({ ...b, w: 9, d: 0.8, h: 12, kind: 'none' });
+  const wall = { ...b, w: 9, d: 0.8, h: 12, kind: 'none' }; boards.push({ ...b, wall }); addSolid(wall); // as wide as the picture while the city is laid out. dressing.js leaves only the column to hit
   side = -side;
 }
 for (const road of roads) {

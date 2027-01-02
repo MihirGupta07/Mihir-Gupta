@@ -13,7 +13,9 @@ import { TRIMS, SHEET_H, FRONT } from './kit';
 import { surface, carPaint, U } from './shading';
 import { chunk, pack, watch, STEP, BRIGHT } from './stream';
 import { bakeGround, paveLots } from './bake';
-import { buildProps, LOOKS } from './props';
+import { buildProps, LOOKS, SIGNS, STANDS, GLASS } from './props';
+import { posts } from './roads';
+import { batch } from './batch';
 import { props, wires, KINDS } from '../dressing';
 import { pylons } from '../structures';
 import { ARMS } from './works';
@@ -180,11 +182,12 @@ export function Buildings({ reach = 90 }) {
 // One batch per material holds every version of every prop in both levels of detail; the slots are handed to whatever is close.
 const SLOTS = 3200, CARS = ['#a9aaa6', '#1d1f22', '#6e1a15', '#1e3a5c', '#7f8486', '#37402f', '#b08a3c', '#d6d2c6', '#4c3022', '#1b443f', '#5d6a72', '#8a2f1c', '#c4bca8', '#2b2c30'].map((c) => new THREE.Color(c).multiplyScalar(1.1)), PARKED = ['car', 'van', 'truck'];
 const pose = new THREE.Object3D();
+const placed = []; // the props, and the road signs
 function Props({ mats, reach }) {
   const last = useRef(new THREE.Vector3(1e6, 0, 0));
   const g = useMemo(() => {
-    const list = buildProps(), all = { ...mats, paint: carPaint({ color: new THREE.Color().setScalar(BRIGHT) }), cut: std({ map: cutouts(), alphaTest: 0.35, side: THREE.DoubleSide, vertexColors: true, color: new THREE.Color().setScalar(BRIGHT) }) }, ids = {};
-    for (const p of list) for (const lod of ['near', 'far']) { p[lod].paint = { p: [], index: [] }; if (PARKED.includes(p.name)) [p[lod].paint, p[lod].wall] = [p[lod].wall, p[lod].paint]; } // vehicles shine
+    const list = [...buildProps(), ...buildProps(SIGNS)], all = { ...mats, paint: carPaint({ color: new THREE.Color().setScalar(BRIGHT) }), cut: std({ map: cutouts(), alphaTest: 0.35, side: THREE.DoubleSide, vertexColors: true, color: new THREE.Color().setScalar(BRIGHT) }) }, ids = {};
+    for (const p of list) for (const lod of ['near', 'far']) { p[lod].paint = { p: [], index: [] }; if (p[lod].wall.uv.some((v) => v < -8.5)) [p[lod].paint, p[lod].wall] = [p[lod].wall, p[lod].paint]; } // whatever has corners that only that material understands: vehicles, and things with a model
     const batches = ['wall', 'front', 'cut', 'paint'].map((m) => {
       const size = list.reduce((a, p) => { for (const lod of ['near', 'far']) { a[0] += p[lod][m].p.length / 3; a[1] += p[lod][m].index.length; } return a; }, [0, 0]), b = new THREE.BatchedMesh(SLOTS, size[0], size[1], all[m]);
       for (const p of list) for (const lod of ['near', 'far']) {
@@ -198,9 +201,9 @@ function Props({ mats, reach }) {
       b.sortObjects = false; b.frustumCulled = false; b.castShadow = b.receiveShadow = true;
       return { b, m, used: 0 };
     });
-    for (const p of props) {
+    for (const p of (placed.length = 0, placed.push(...props, ...posts), placed)) {
       const v = Math.floor(p.seed * LOOKS); p.near = ids[`${p.t}${v}near`]; p.far = ids[`${p.t}${v}far`]; p.slots = [-1, -1, -1, -1];
-      p.m = compose(p.x, p.y, p.z, p.yaw, p.s, p.pitch, p.roll).clone(); p.see = KINDS[p.t].see ?? 125;
+      p.m = compose(p.x, p.y, p.z, p.yaw, p.s, p.pitch, p.roll).clone(); p.see ??= KINDS[p.t].see ?? 125;
       const f = (p.seed * 977) % 1; p.col = PARKED.includes(p.t) ? CARS[Math.floor(f * CARS.length)] : new THREE.Color().setScalar(0.78 + f * 0.3);
     }
     return batches;
@@ -219,7 +222,7 @@ function Props({ mats, reach }) {
     if (!moved(last.current, camera.position, 4)) return;
     last.current.copy(camera.position); const { x, y, z } = camera.position, close = (reach * 0.42) ** 2, far = reach < 60 ? 0.6 : 1;
     const n = [0, 0, 0, 0];
-    for (const p of props) {
+    for (const p of placed) {
       p.slots.fill(-1); const d = (p.x - x) ** 2 + (p.z - z) ** 2 + (p.y - y) ** 2, see = p.see * far;
       if (d > see * see) continue;
       const which = d < close * (p.see > 150 ? 2 : 1) ? p.near : p.far;
@@ -305,16 +308,17 @@ const POOL = 220, moved = (last, at, by) => last.distanceToSquared(at) > by * by
 function fill(mesh, i, matrix, color) { mesh.setMatrixAt(i, matrix); if (color) mesh.setColorAt(i, color); }
 function done(mesh, n) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
 
-// Street lamps fall over when you clip them, and are back on their feet once you have left.
-// The lit heads show from afar; the poles come from a pool.
+// Street lamps fall over when you clip them, and are back on their feet once you have left. Traffic lights and billboards are drawn along with them.
+const lampKind = (l) => (l.solid ? 'lampArm' : { industrial: 'lampWood', camden: 'lampHook', rosewood: 'lampPost' }[districtAt(l.x, l.z)] ?? 'lampArm'), NEAR_STAND = 50 * 50;
 const lampAt = (l) => { const k = l.fall ?? 0; return compose(l.x, l.y, l.z, l.yaw, 1, k * 1.45, 0); };
 export function Lamps() {
-  const pole = useRef(), head = useRef(), last = useRef(new THREE.Vector3(1e6, 0, 0));
+  const head = useRef(), last = useRef(new THREE.Vector3(1e6, 0, 0));
   const g = useMemo(() => {
-    const b = new Builder(); b.box({ x: 0, y: 0, z: 0, w: 0.17, d: 0.17, h: 7.4 }); b.box({ x: 0, y: 7.3, z: 1.1, w: 0.13, d: 2.4, h: 0.13 });
-    const h = new Builder(); h.box({ x: 0, y: 7.12, z: 2, w: 0.36, d: 0.9, h: 0.16 });
-    return { pole: b.geo(), head: h.geo(), m: std({ color: '#5b5548', metalness: 0.4, roughness: 0.6 }), l: new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6, 2.9) }) };
+    for (const l of lamps) l.kind = lampKind(l);
+    const glass = Object.fromEntries(Object.entries(GLASS).map(([k, [at, size]]) => [k, new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion(), new THREE.Vector3(...size))]));
+    return { glass, m: new THREE.Matrix4(), stands: batch(STANDS, carPaint({ envMapIntensity: 0.8 }), POOL + masts.length + boards.length, true), ball: new THREE.IcosahedronGeometry(1, 0), l: new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6, 2.9) }) };
   }, []);
+  useEffect(() => () => g.stands.mesh.dispose(), [g]);
   useFrame(({ camera }, dt) => {
     let dirty = moved(last.current, camera.position, 8);
     for (const l of lamps) if (l.hit) {
@@ -323,16 +327,19 @@ export function Lamps() {
     }
     if (!dirty) return;
     last.current.copy(camera.position);
-    let a = 0, b = 0;
+    const away = (q) => (q.x - camera.position.x) ** 2 + (q.z - camera.position.z) ** 2, put = (kind, d, m) => g.stands.put(d < NEAR_STAND ? kind : `${kind} far`, m);
+    let a = 0, b = 0; g.stands.begin();
+    for (const m of masts) put('signal', away(m), mastAt(m));
+    for (const t of boards) put('board', away(t) / 9, compose(t.x, t.y, t.z, t.yaw));
     for (const l of lamps) {
-      const d = (l.x - camera.position.x) ** 2 + (l.z - camera.position.z) ** 2;
+      const d = away(l);
       if (d > 810000) continue;
-      const m = lampAt(l); fill(head.current, b++, m);
-      if (d < 78400 && a < POOL) fill(pole.current, a++, m);
+      const m = lampAt(l); fill(head.current, b++, g.m.multiplyMatrices(m, g.glass[l.kind]));
+      if (d < 78400 && a++ < POOL) put(l.kind, d, m);
     }
-    done(pole.current, a); done(head.current, b);
+    g.stands.end(); done(head.current, b);
   });
-  return <><instancedMesh ref={pole} args={[g.pole, g.m, POOL]} castShadow receiveShadow frustumCulled={false} /><instancedMesh ref={head} args={[g.head, g.l, lamps.length]} frustumCulled={false} /></>;
+  return <><primitive object={g.stands.mesh} /><instancedMesh ref={head} args={[g.ball, g.l, lamps.length]} frustumCulled={false} /></>;
 }
 
 // Traffic lights: one mast per approach, three lenses each
@@ -342,9 +349,8 @@ const lensAt = (l) => compose(l.x, l.y, l.z, l.yaw);
 export function Signals() {
   const ref = useRef(), last = useRef('');
   const g = useMemo(() => {
-    const lens = masts.flatMap((m) => [0, 1, 2].map((i) => ({ x: m.x - m.rx * 4.6 - m.dx * 0.2, z: m.z - m.rz * 4.6 - m.dz * 0.2, y: 6.5 - i * 0.42, yaw: m.yaw, i, ns: m.ns })));
-    const b = new Builder(); b.box({ x: 0, y: 0, z: 0, w: 0.2, d: 0.2, h: 6.9 }); b.box({ x: 2.4, y: 6.75, z: 0, w: 5, d: 0.14, h: 0.14 }); b.box({ x: 4.6, y: 5.4, z: 0, w: 0.5, d: 0.3, h: 1.4 });
-    return { lens, mast: b.geo(), disc: new THREE.CircleGeometry(0.17, 12), mm: std({ color: '#3b3a35' }), lm: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
+    const lens = masts.flatMap((m) => [0, 1, 2].map((i) => ({ x: m.x - m.rx * 4.51 - m.dx * 0.28, z: m.z - m.rz * 4.51 - m.dz * 0.28, y: 5.55 - i * 0.485, yaw: m.yaw, i, ns: m.ns })));
+    return { lens, disc: new THREE.CircleGeometry(0.16, 12), lm: new THREE.MeshBasicMaterial({ color: '#ffffff' }) };
   }, []);
   useFrame(() => {
     const ns = greenNS(rig.time), am = amber(rig.time), key = `${ns}${am}`;
@@ -353,7 +359,7 @@ export function Signals() {
     g.lens.forEach((l, i) => { const go = l.ns === ns; ref.current.setColorAt(i, l.i === 0 && !go ? LENS.r : l.i === 1 && go && am ? LENS.a : l.i === 2 && go && !am ? LENS.g : LENS.off); });
     ref.current.instanceColor.needsUpdate = true;
   });
-  return <><Inst items={masts} geometry={g.mast} material={g.mm} at={mastAt} /><Inst meshRef={ref} items={g.lens} geometry={g.disc} material={g.lm} at={lensAt} cast={false} /></>;
+  return <Inst meshRef={ref} items={g.lens} geometry={g.disc} material={g.lm} at={lensAt} cast={false} />;
 }
 
 // ---------- one-offs: plaza, suspension bridge, harbour cranes, roadside posters ----------
@@ -372,8 +378,6 @@ function buildSetpieces(b) {
       for (const o of [-6, 6]) for (const q of [-5, 5]) b.box({ x: x + o, z: z + q, y: -8, w: 1.1, d: 1.1, h: 38 }, { col: red, trim: 'steel' });
       b.box({ x, z: z + 12, y: 30, w: 4, d: 58, h: 2 }, { col: red, trim: 'steel' }); b.box({ x, z, y: 32, w: 5, d: 8, h: 6 }, { col: pale });
     }
-    for (const t of boards) for (const o of [-4, 4]) b.box({ x: t.x + Math.cos(t.yaw) * o, z: t.z - Math.sin(t.yaw) * o, y: t.y, w: 0.4, d: 0.4, h: 6 }, { col: [0.3, 0.28, 0.25] });
-    for (const t of boards) b.box({ x: t.x, z: t.z, y: t.y + 5.3, w: 12.4, h: 6.6, d: 0.4, yaw: t.yaw }, { col: [0.17, 0.155, 0.14] });
 }
 const DECK = roads[0].samples.filter((p) => p.z > 400), deckAt = (x) => DECK.reduce((m, p) => (Math.abs(p.x - x) < Math.abs(m.x - x) ? p : m));
 export function Setpieces() {

@@ -6,7 +6,7 @@ Audited 2026-12-31 at commit a83b2ef, from the code and from screenshots of the 
 
 ## 1. How the world is built
 
-Everything is generated at load. The only downloaded 3D asset is the hero car (`public/nfs/car.glb`). Poster images are the portfolio's own project screenshots.
+Nearly everything is generated at load. The downloaded 3D assets are the hero car (`public/nfs/car.glb`) and the street models (section 24). Poster images are the portfolio's own project screenshots.
 
 | System | Where | How it works | Kind |
 |---|---|---|---|
@@ -361,3 +361,18 @@ Measured by `Meter` in `scene/Game.jsx`, shown by `ui/Perf.jsx`. Check: `node sc
 Still only for show: the thin posts of road signs, and slivers of wall a few centimetres wide where ramps join.
 
 Check: `node scripts/test-nfs-ground.mjs`.
+
+## 24. Street models
+
+Ten vehicles, and the signs, lamps, traffic lights, power poles, billboards, bins, hydrants, newspaper boxes, dumpsters, bus shelters and fence posts are 20 models from Sketchfab, all CC BY. Credits are in the menus and in `public/nfs/street-LICENSE.txt`: keep both if you change them.
+
+- **Two files**, `public/nfs/street.bin` (every model, compressed) and `street.webp` (one picture sheet for all). `street` in `scene/shading.js` loads them before the city is built. If either is missing, everything is drawn in code as before.
+- **`MODELS`** in `scene/models.js` holds them by name: `sedan`, `sedan far`, `sedan wheel`. `model(k, name)` adds one to whatever the kit is drawing, and returns false if there is none, so the code after it is the fallback.
+- **One material.** All of it is drawn with `carPaint()`. A corner marked in its uv takes its colour from the sheet; the rest takes the colour of the car. So the models cost no extra draw calls.
+- **Sizes** in `FLEET` (marked `real`) were measured from the models: length, width without mirrors, wheels and lamps. `FLEET` still has the code-drawn hatch, coupe and suv, which stand inside buildings.
+- **Far away**, vehicles have a model of about 640 to 1,500 triangles, and nearly everything else goes back to a few boxes.
+- **Put right on the way:** the arms of the traffic lights pointed away from the road, which left the lights in mid-air; and the wall you hit under a roadside billboard was 9 m wide, and is now its column.
+
+Changed the files? Raise `?v=` in `scene/shading.js` and `nfs/index.html`, or visitors keep the old ones.
+
+Check: `node scripts/test-nfs-models.mjs`.

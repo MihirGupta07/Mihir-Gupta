@@ -30,7 +30,7 @@ const gable = (k, w, d, y, rise, o = {}) => k.in(0, y, 0, 0, () => k.roof(w, [[d
 const vault = (k, w, d, y, rise, o = {}, n = k.fine ? 10 : 5) => k.in(0, y, 0, 0, () => k.roof(w, Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI; return [Math.cos(a) * d / 2, Math.sin(a) * rise]; }), { over: 0.3, ...o }));
 
 // A car standing still inside a building: part of it, so it takes the walls' material
-const inside = (k, x, y, z, yaw, name, paint) => { if (!k.fine) return; const o = k.out.wall, n = o.uv.length / 2, [u0, v0] = k.uv('plain', 0, 0); k.in(x, y, z, yaw, () => FLEET[name].draw(k)); for (let i = n; i < o.uv.length / 2; i++) { if (o.uv[i * 2] > -8) for (let q = 0; q < 3; q++) o.c[i * 3 + q] *= paint[q]; o.uv[i * 2] = u0; o.uv[i * 2 + 1] = v0 - 0.002; } };
+const inside = (k, x, y, z, yaw, name, paint) => { if (!k.fine) return; const o = k.out.wall, n = o.uv.length / 2, [u0, v0] = k.uv('plain', 0, 0); k.plain = true; k.in(x, y, z, yaw, () => FLEET[name].draw(k, name)); k.plain = false; for (let i = n; i < o.uv.length / 2; i++) { if (o.uv[i * 2] > -8) for (let q = 0; q < 3; q++) o.c[i * 3 + q] *= paint[q]; o.uv[i * 2] = u0; o.uv[i * 2 + 1] = v0 - 0.002; } };
 
 // Billboards up the face of a downtown block, over the street: one or two tall ones in neon or bulbs
 const NEONS = [0, 1, 2, undefined, undefined]; // tubes, or bulbs

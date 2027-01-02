@@ -2,7 +2,7 @@
 // Pure data, like city.js. Repeated things follow rules (which road, which building); the scenes people stop at are placed by hand.
 // How each kind looks is in scene/props.js.
 import {
-  kerbside, GARAGE, decks, roads, railway, adj, edges, NODES, PLACES, placeById, PLAZA, solids, solidsNear, trees, lamps, boards, signals, masts, pointOnEdge, canEnter,
+  kerbside, GARAGE, decks, roads, railway, adj, edges, NODES, PLACES, placeById, PLAZA, solids, solidsNear, trees, lamps, boards, unhit, signals, masts, pointOnEdge, canEnter,
   roadsNear, districtAt, kerbGap, hypot, land, ground, footing, openSpot, front, obstacle, waterMask, rng,
 } from './city.js';
 import { HASH, SHOPS } from './scene/kit.js';
@@ -342,6 +342,8 @@ for (const r of roads) r.samples.forEach((p, i) => { // the walls either side of
   const q = r.samples[i + 1]; if (!q || p.tunnel === q.tunnel) return;
   const t = p.tunnel ? p : q; for (const s of [-1, 1]) obstacle({ x: t.x - t.tz * s * (r.hw + 4.8), z: t.z + t.tx * s * (r.hw + 4.8), w: 9.4, d: 2.3, h: 9.4, y: t.y - 1.5, yaw: Math.atan2(t.tx, t.tz), kind: 'prop' });
 });
+
+for (const b of boards) { unhit(b.wall); obstacle({ x: b.x - Math.sin(b.yaw) * 1.75, z: b.z - Math.cos(b.yaw) * 1.75, w: 1.6, d: 1.6, h: 12, y: b.y, yaw: b.yaw, kind: 'prop' }); } // a billboard stands on one column: no wall under the picture
 
 // Nothing stands level on a slope: whatever has a wide foot leans with the ground under its corners. Tall things stay upright.
 function seat(p, out = 0) { // out: metres moved along its own length first

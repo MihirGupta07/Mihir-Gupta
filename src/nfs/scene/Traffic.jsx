@@ -5,8 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { compose } from './City';
 import { batch } from './batch';
 import { U, carPaint } from './shading';
-import { FLEET, roller } from './vehicles';
-import { Kit, empty } from './kit.js';
+import { FLEET, wheelOf } from './vehicles';
 import { makeTraffic, NEAR } from '../traffic';
 import { rig } from '../store';
 
@@ -25,12 +24,6 @@ const spill = () => ({
   }),
 });
 
-// One wheel, shared by everything that drives near you
-function wheelGeo() {
-  const out = { wall: empty() }; roller(new Kit(out, { x: 0, y: 0, z: 0, yaw: 0 }, true));
-  const g = new THREE.BufferGeometry(); for (const [k, src, n] of [['position', 'p', 3], ['normal', 'n', 3], ['uv', 'uv', 2], ['color', 'c', 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(out.wall[src], n));
-  return g.setIndex(out.wall.index);
-}
 const M = new THREE.Matrix4(), N = new THREE.Matrix4(), W = new THREE.Matrix4(), ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = (v, m) => Math.min(m, Math.max(-m, v));
 // The body rides on springs: it dips under braking, squats when it pulls away, leans out of a corner and trembles a little at speed
 function ride(v, dt, t) {
@@ -45,25 +38,26 @@ function ride(v, dt, t) {
 export function Traffic({ count }) {
   const pools = useRef(), lamps = useRef(), pool = useMemo(spill, []);
   const lens = useMemo(() => new THREE.BoxGeometry(0.34, 0.14, 0.08), []);
-  const body = useMemo(() => batch(Object.fromEntries(Object.entries(FLEET).map(([k, f]) => [k, (q) => { q.noWheels = q.fine; f.draw(q); }])), carPaint(), count, true), [count]), wheels = useRef(), tyre = useMemo(() => ({ geo: wheelGeo(), mat: carPaint() }), []);
-  useEffect(() => { rig.traffic = makeTraffic(count, rig.car); return () => { rig.traffic = null; body.mesh.dispose(); }; }, [count, body]);
+  const body = useMemo(() => batch(Object.fromEntries(Object.entries(FLEET).map(([k, f]) => [k, (q) => { q.noWheels = q.fine; f.draw(q, k); }])), carPaint(), count, true), [count]);
+  const wheels = useMemo(() => { const b = batch(Object.fromEntries(Object.keys(FLEET).map((k) => [k, (q) => wheelOf(q, k)])), carPaint(), count * 4); b.mesh.castShadow = false; return b; }, [count]);
+  useEffect(() => { rig.traffic = makeTraffic(count, rig.car); return () => { rig.traffic = null; body.mesh.dispose(); wheels.mesh.dispose(); }; }, [count, body, wheels]);
   useFrame(({ camera, clock }, raw) => {
     if (!rig.traffic) return;
-    const beam = U.uBeam.value * 0.1, tail = 0.12 + U.uBeam.value * 0.3, flash = clock.elapsedTime % 0.8 < 0.42, L = lamps.current, P = pools.current, T = wheels.current, dt = Math.min(raw, 0.05); let n = 0, q = 0, w = 0;
-    body.begin();
+    const beam = U.uBeam.value * 0.1, tail = 0.12 + U.uBeam.value * 0.3, flash = clock.elapsedTime % 0.8 < 0.42, L = lamps.current, P = pools.current, dt = Math.min(raw, 0.05); let n = 0, q = 0;
+    body.begin(); wheels.begin();
     for (const v of rig.traffic) {
       const f = FLEET[v.kind], on = v.knock > 0 ? 0 : v.v * v.idle, x = v.x + Math.sin(v.yaw) * on, z = v.z + Math.cos(v.yaw) * on, r = ride(v, dt, clock.elapsedTime), m = N.copy(compose(x, v.y + r.bob, z, v.yaw, 1, r.slope + r.pitch, r.roll)); // idle: time since it last moved
-      const far = (v.x - camera.position.x) ** 2 + (v.z - camera.position.z) ** 2 > (NEAR * 1.4) ** 2, [lx, ly, lf, lb, by = ly] = f.lamps, hazard = v.daze > 0;
+      const far = (v.x - camera.position.x) ** 2 + (v.z - camera.position.z) ** 2 > (NEAR * 1.4) ** 2, [lx, ly, lf, lb, by = ly, bx = lx] = f.lamps, hazard = v.daze > 0;
       body.put(far ? `${v.kind} far` : v.kind, m, OWN[v.kind] ?? PAINT[Math.floor(v.tint * PAINT.length)]);
-      if (!far) f.wheels.forEach(([wx, wr, wz, ww], i) => { for (const s of [-1, 1]) { W.copy(compose(x, v.y, z, v.yaw, 1, r.slope)).multiply(M.makeTranslation(s * wx, wr, wz)).multiply(M.makeRotationY((s < 0 ? Math.PI : 0) + (i ? 0 : r.steer))).multiply(M.makeRotationX((s * r.turn) / wr)).multiply(M.makeScale(ww, wr, wr)); T.setMatrixAt(w++, W); } });
+      if (!far) f.wheels.forEach(([wx, wr, wz, ww], i) => { for (const s of [-1, 1]) { W.copy(compose(x, v.y, z, v.yaw, 1, r.slope)).multiply(M.makeTranslation(s * wx, wr, wz)).multiply(M.makeRotationY((s < 0 ? Math.PI : 0) + (i ? 0 : r.steer))).multiply(M.makeRotationX((s * r.turn) / wr)).multiply(M.makeScale(ww, wr, wr)); wheels.put(v.kind, W); } });
       P.setMatrixAt(q, m); P.setColorAt(q++, tone.setRGB(beam, v.stop ? tail : tail * 0.25, 0));
       for (const side of [-1, 1]) for (const back of [false, true]) { // x is to the left of the driver
-        L.setMatrixAt(n, M.makeTranslation(side * lx, back ? by : ly, back ? -lb : lf).premultiply(m));
+        L.setMatrixAt(n, M.makeTranslation(side * (back ? bx : lx), back ? by : ly, back ? -lb : lf).premultiply(m));
         L.setColorAt(n++, flash && (hazard || v.blink === side) ? AMBER : back ? (v.stop ? STOP : REAR) : HEAD);
       }
     }
-    body.end(); L.count = n; P.count = q; T.count = w;
-    for (const o of [L, P, T]) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }
+    body.end(); wheels.end(); L.count = n; P.count = q;
+    for (const o of [L, P]) { o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }
   });
-  return <><primitive object={body.mesh} /><instancedMesh ref={wheels} args={[tyre.geo, tyre.mat, count * 4]} frustumCulled={false} receiveShadow /><instancedMesh ref={lamps} args={[lens, undefined, count * 4]} frustumCulled={false}><meshBasicMaterial /></instancedMesh><instancedMesh ref={pools} args={[pool.geo, pool.mat, count]} frustumCulled={false} /></>;
+  return <><primitive object={body.mesh} /><primitive object={wheels.mesh} /><instancedMesh ref={lamps} args={[lens, undefined, count * 4]} frustumCulled={false}><meshBasicMaterial /></instancedMesh><instancedMesh ref={pools} args={[pool.geo, pool.mat, count]} frustumCulled={false} /></>;
 }

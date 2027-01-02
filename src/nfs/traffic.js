@@ -9,8 +9,8 @@ const LIMIT = { highway: 24, boulevard: 15, avenue: 14, street: 11, industrial: 
 const RANK = { highway: 4, boulevard: 3, avenue: 3, street: 2, industrial: 2, residential: 1, ramp: 0 }; // who has priority where roads meet; a ring beats everything
 // What drives where; more entries, more likely
 const MIX = Object.fromEntries(Object.entries({
-  downtown: 'sedan classic hatch coupe wagon suv taxi taxi taxi van stepvan bus truck', camden: 'sedan classic hatch wagon suv pickup coupe van stepvan bus taxi', rosewood: 'sedan hatch classic wagon suv suv pickup stepvan',
-  industrial: 'truck truck tipper flatbed flatbed van van pickup classic stepvan', highway: 'sedan sedan hatch wagon suv suv coupe pickup van truck truck tipper flatbed bus',
+  downtown: 'sedan sedan classic midsize midsize wagon taxi taxi taxi van stepvan bus truck police', camden: 'sedan sedan classic midsize midsize wagon pickup van stepvan bus taxi police ambulance', rosewood: 'sedan midsize classic wagon wagon pickup pickup stepvan',
+  industrial: 'truck truck tipper flatbed flatbed van van pickup classic stepvan', highway: 'sedan sedan midsize midsize classic wagon pickup pickup van truck truck tipper flatbed bus police ambulance',
 }).map(([k, v]) => [k, v.split(' ')]));
 export const NEAR = 45, FAR = 180, GONE = 340;
 const R = rng(77);
@@ -55,7 +55,7 @@ function place(v, all, car, fresh) { // fresh: the player has only just arrived,
     break;
   }
   const r = roads[v.e.road].kind; v.kind = pick(MIX[r === 'highway' ? 'highway' : districtAt(v.x, v.z)]);
-  if (FLEET[v.kind].L > 5.2 && r === 'residential') v.kind = 'hatch';
+  if (FLEET[v.kind].L > 5.2 && r === 'residential') v.kind = 'midsize';
   const { L, W, mass, go } = FLEET[v.kind];
   Object.assign(v, { L, W, mass, go, tint: R(), pace: (mass > 2.5 ? 0.82 : 0.9) + R() * 0.2, v: 8, want: 8, knock: 0, daze: 0, vx: 0, vz: 0, spin: 0, wait: 0, think: R() * 0.3, idle: 0, dodge: 0, avoid: null, block: null, blink: 0, stop: false, change: 0, horn: 0 });
   choose(v);

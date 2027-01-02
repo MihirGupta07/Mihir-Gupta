@@ -10,7 +10,7 @@ import { LightBar } from './ui/Ink';
 import WorldMap from './ui/WorldMap';
 import Dossier from './ui/Dossiers';
 
-const Game = lazy(() => import('./scene/Game'));
+const Game = lazy(async () => { const g = await import('./scene/Game'); await g.street; return g; }); // the city is built from the models, so they come first
 const hasWebGL = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
 
 // Losing the 3D layer must never lose the portfolio: the menus keep working without it.

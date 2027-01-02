@@ -1,6 +1,6 @@
 // Things stand on the ground as it is, the car leans with the hill, and what looks solid is. Run: node scripts/test-nfs-ground.mjs
 import assert from 'node:assert/strict';
-import { front, ground, land, masts, roads, solids, roadsNear, solidsNear, waterMask } from '../src/nfs/city.js';
+import { boards, front, ground, land, masts, roads, solids, roadsNear, solidsNear, waterMask } from '../src/nfs/city.js';
 import { props, KINDS } from '../src/nfs/dressing.js';
 import { structures } from '../src/nfs/structures.js';
 import { makeCar, stepCar } from '../src/nfs/physics.js';
@@ -22,6 +22,7 @@ assert.ok(cars > 700 && slopes > 20, `too little was tested: ${cars} vehicles, $
 // Driven straight at it from `far` metres away, the car must not get nearer than `least` to the middle
 const ram = (name, x, z, ux, uz, far, least) => { const c = makeCar({ x: x + ux * far, z: z + uz * far, yaw: Math.atan2(-ux, -uz) }); c.vx = -ux * 20; c.vz = -uz * 20; for (let i = 0; i < 300; i++) { stepCar(c, { ...idle(), gas: 1 }, 1 / 120); assert.ok(Math.hypot(c.x - x, c.z - z) > least, `drove into the ${name}`); } };
 const g = structures.find((s) => s.t === 'gasholder'); ram('gasholder', g.x, g.z, 0, 1, 32, 14);
+for (const b of boards) ram('billboard', b.x - Math.sin(b.yaw) * 1.75, b.z - Math.cos(b.yaw) * 1.75, -Math.sin(b.yaw), -Math.cos(b.yaw), 7, 1.5);
 for (const m of masts) ram('traffic light', m.x, m.z, -m.dx, -m.dz, 8, 1);
 for (const b of solids) if (b.use === 'plaza') { const [x, z] = front(b, 0, 10.6), s = Math.sin(b.yaw), c = Math.cos(b.yaw); ram('planter', x, z, s, c, 6, 1); }
 for (const r of roads) r.samples.forEach((p, i) => {

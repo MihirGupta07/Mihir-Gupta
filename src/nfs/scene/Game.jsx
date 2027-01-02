@@ -9,6 +9,7 @@ import { Trees } from './Trees';
 import { Traffic } from './Traffic';
 import { Life } from './Life';
 import { HeroCar, file } from './Gtr';
+export { street } from './shading'; // eslint-disable-line react-refresh/only-export-components
 import { SUN, U, NOISE, HAZE, sunRef } from './shading';
 import { Mirrors, VolumetricFog, MotionBlur, Grade } from './post';
 import { WEATHER } from '../weather';

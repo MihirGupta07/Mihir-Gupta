@@ -1,5 +1,6 @@
 // Extra shading bolted onto three's standard materials. Each effect is an option, so a material only pays for what it uses.
 import * as THREE from 'three';
+import { MODELS, unpack } from './models';
 import { WATER_Y } from '../city';
 
 export const SUN = new THREE.Vector3(-0.62, 0.4, 0.5).normalize();
@@ -10,6 +11,7 @@ export const U = {
   // planar mirrors: the road under the car, and the sea
   uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflY: { value: 0 }, uReflOn: { value: 0 },
   // light baked for the ground (bake.js), and where the live sun shadows stop
+  uSheet: { value: new THREE.Texture() }, // the picture sheet of the street models
   uBake: { value: null }, uLots: { value: null }, uShadowAt: { value: new THREE.Vector2() }, uLive: { value: 0 },
   uSea: { value: null }, uSeaMat: { value: new THREE.Matrix4() }, uSeaOn: { value: 0 },
   // the weather (weather.js), set by Weather in Game.jsx
@@ -49,7 +51,7 @@ export const NOISE = `
  * caustic: rippling light on anything under water, and thrown up onto the bridge above it
  * water: the sea itself; needs a `depth` attribute
  * bake: ground lit by the baked map, handing over to live shadows near the car
- * paint: a vehicle. Corners whose u is -9 are not painted: they ignore the instance's colour, and v is how rough they are
+ * paint: a vehicle. Corners whose u is -9 are not painted: they ignore the instance's colour, and v is how rough they are. Below -19 it comes from the sheet of models.js
  * lots: paved ground around buildings, from paveLots in bake.js
  * fold: [w, h] size of the tiles in a sheet whose uvs were written by kit.js: tile 64 * column + 1 + u repeats inside its own cell, foldAt rows down
  * billboard: an instanced flat picture that turns to face the camera; the number of pictures side by side, and needs a `kind` attribute picking one
@@ -72,7 +74,7 @@ export function surface(mat, opts) {
           q = batchingMatrix * q;
         #endif
         vWp = (modelMatrix * q).xyz; }${water ? 'vDepth = depth;' : ''}`);
-    if (paint) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRaw;').replace('#include <color_vertex>', '#include <color_vertex>\nvRaw = -1.; if (uv.x < -8.5) { vRaw = uv.y; vColor.rgb = color.rgb; }');
+    if (paint) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRaw; varying vec2 vSheet;').replace('#include <color_vertex>', '#include <color_vertex>\nvRaw = -1.; vSheet = vec2(-1.); if (uv.x < -19.5) { vRaw = floor(uv.y) * .1; vSheet = vec2(uv.x + 21., fract(uv.y)); vColor.rgb = color.rgb; } else if (uv.x < -8.5) { vRaw = uv.y; vColor.rgb = color.rgb; }');
     if (sway) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { float k = smoothstep(1.5, 8., position.y) * .09; transformed.x += sin(uTime * 1.3 + position.y * .9 + position.z * 1.7) * k; transformed.z += cos(uTime * 1.7 + position.x * 1.9) * k; }`);
     if (blades) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 spot, tone; uniform float uTime; varying vec3 vTone;').replace('#include <begin_vertex>', `vTone = tone.rgb; vec3 transformed;
@@ -90,7 +92,7 @@ export function surface(mat, opts) {
     // bk: what bake.js knows about this spot. inside: under a tunnel roof, where no daylight comes
     add('clipping_planes_fragment', `vec3 bk = texture2D(uBake, vWp.xz / 1900. + .5).rgb; float inside = ${open ? '0.' : '1. - smoothstep(.06, .24, bk.b)'}, damp = uDamp * (1. - inside);`);
     add('roughnessmap_fragment', 'roughnessFactor *= 1. - .42 * damp;');
-    if (paint) { f = f.replace('#include <common>', '#include <common>\nvarying float vRaw;'); add('metalnessmap_fragment', 'if (vRaw >= 0.) { roughnessFactor = vRaw; metalnessFactor = 0.; }'); }
+    if (paint) { f = f.replace('#include <common>', '#include <common>\nvarying float vRaw; varying vec2 vSheet; uniform sampler2D uSheet;'); add('color_fragment', '{ vec3 q = texture2D(uSheet, vSheet).rgb; if (vSheet.x >= 0.) diffuseColor.rgb *= q; }'); add('metalnessmap_fragment', 'if (vRaw >= 0.) { roughnessFactor = vRaw; metalnessFactor = 0.; }'); }
     if (blades) { f = f.replace('#include <common>', '#include <common>\nvarying vec3 vTone;'); add('map_fragment', 'diffuseColor.rgb *= vTone * 2.7;'); }
     if (glow) add('emissivemap_fragment', 'totalEmissiveRadiance *= uGlow;');
     if (macro) add('map_fragment', `{
@@ -169,7 +171,7 @@ export function surface(mat, opts) {
     if (rim) last(`{
       vec3 V = normalize(vViewPosition);
       float edge = pow(1. - clamp(dot(normal, V), 0., 1.), 3.2), into = clamp(.5 - .5 * dot(V, uSunView), 0., 1.);
-      outgoingLight += edge * mix(vec3(.42, .48, .54), vec3(1.7, 1.12, .55), into * into) * (.35 + .65 * clamp(dot(normal, uUpView) + .35, 0., 1.)) * ${rim.toFixed(2)};
+      outgoingLight += edge * mix(vec3(.42, .48, .54), vec3(1.7, 1.12, .55), into * into) * (.35 + .65 * clamp(dot(normal, uUpView) + .35, 0., 1.)) * ${rim.toFixed(2)}${paint ? ' * (1. - .8 * smoothstep(.3, .7, vRaw))' : ''};
     }`);
     if (wet) last(`if (uReflOn > 0.) {
       vec4 r = uReflMat * vec4(vWp, 1.);
@@ -223,3 +225,7 @@ export function surface(mat, opts) {
 }
 // Car paint: parked, moving, all of it
 export const carPaint = (more) => surface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.3, envMapIntensity: 1.25, ...more }), { rim: 0.45, paint: 1 });
+// The street models and their picture sheet, both or neither. Resolves when they are in, or when it is clear that they will not come
+export const street = Promise.all([fetch('/nfs/street.bin?v=1').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))), new THREE.TextureLoader().loadAsync('/nfs/street.webp?v=1')])
+  .then(([b, t]) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; U.uSheet.value = t; return unpack(b); })
+  .catch((e) => { for (const k in MODELS) delete MODELS[k]; console.warn('No street models, so they are drawn in code', e); });

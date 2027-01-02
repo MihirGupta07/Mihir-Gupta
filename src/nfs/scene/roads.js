@@ -6,10 +6,12 @@ import {
 import { Color } from 'three';
 import { HASH } from './kit.js';
 import { Builder } from './build.js';
+import { MODELS } from './models.js';
 
 export const ROADS = ['alley', 'residential', 'industrial', 'ramp', 'street', 'avenue', 'boulevard', 'highway']; // least important first: later ones lie on top
 // Signs share one picture (textures.js paints it from these lists)
 export const EXITS = [['r1', 'Downtown', 'Skyway'], ['x0', 'Crosstown Expwy', 'Docks'], ['e1', 'Industrial', 'Foundry Road'], ['e2', 'Industrial', 'Quarry Road'], ['r6', 'Camden Beach', 'Arena'], ['r8', 'Camden Beach', 'Shoreline'], ['r9', 'Rosewood', 'Campus Way'], ['w1', 'Rosewood', 'Lookout Road']];
+export const posts = []; // small signs for City.jsx to draw, if there are models of them
 export const PLATES = ['stop', 'yield', '50', '90', 'right', 'left', 'ring', 'P'];
 export const DECALS = ['skid', 'arc', 'oil', 'drip', 'pothole', 'crazed', 'trench', 'seal', 'leaves', 'litter', 'grit', 'scrape', 'worn', 'stain', 'slow', 'chalk'];
 export const SHEET = { w: 1024, h: 768 };
@@ -43,6 +45,7 @@ export const SOIL = { downtown: '#8d867a', industrial: '#8b7b62', rosewood: '#8a
 const TURF = Object.fromEntries(Object.entries(SOIL).map(([k, c]) => [k, new Color(c).toArray()]));
 
 export function buildRoads() {
+  posts.length = 0;
   const B = Object.fromEntries(['road', 'walk', 'conc', 'patch', 'paint', 'mound', 'bank', 'glow', 'prop', 'sign', 'decal'].map((k) => [k, new Builder()]));
   const { road, walk, conc, patch, paint, mound, bank, glow, prop, sign, decal } = B, R = rng(404);
   const box = (b, x, y, z, w, d, h, yaw, col, o = {}) => b.box({ x, y, z, w, d, h, yaw }, { col, ...o });
@@ -244,6 +247,7 @@ export function buildRoads() {
   const post = (p, off, cell, face, size = 0.8) => { // a small sign; face 1 looks back at traffic coming the way p points
     const [x, y, z] = V(p, off), g0 = land(x, z), yaw = Math.atan2(-p.tx * face, -p.tz * face);
     if (kerbGap(x, z) < 0.5) return;
+    if (MODELS[cell]) { posts.push({ t: cell, x, y: Math.min(g0, y), z, yaw, s: cell === '90' ? 1.3 : 1, seed: 0.5, see: 190 }); return; }
     box(prop, x, Math.min(g0, y) - 0.2, z, 0.08, 0.08, 2.9 + y - Math.min(g0, y), yaw, [0.2, 0.2, 0.19]); plate(x + Math.sin(yaw) * 0.07, y + 2.5, z + Math.cos(yaw) * 0.07, yaw, size, size, smallCell(cell));
   };
   function plate(x, y, z, yaw, w, h, uv) {

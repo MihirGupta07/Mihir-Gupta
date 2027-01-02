@@ -41,7 +41,7 @@ export const Hints = ({ list }) => list.filter(Boolean).map(([k, label, go]) => 
   ? <a key={k} href={go} data-key={k}><kbd>{k}</kbd>{label}</a> : <button key={k} data-key={k} onClick={go}><kbd>{k}</kbd>{label}</button>));
 const accept = () => { const el = document.querySelector('.dock .on'); el?.click(); };
 
-const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>.</p>;
+const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>. Traffic and street models by Daniel Zhabotinsky, FrodoUndead, VR.Space, KMB3D, sergeilihandristov, Jotrain Models, Just8, chrisg4919, txnomod and R3indeer: <a href="/nfs/street-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY</a>.</p>;
 export async function begin() {
   startAudio(); confirm(); const { steering } = get().settings;
   openScreen(isTouch && (!steering || (steering === 'tilt' && !(await startTilt()))) ? 'steering' : null); // the sensor has to be asked for on every visit, from a tap
