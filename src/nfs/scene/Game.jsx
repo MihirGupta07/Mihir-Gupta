@@ -114,16 +114,16 @@ const MARKS = 900, PUFFS = 110;
 function Tyres() {
   const s = useMemo(() => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARKS * 18), 3).setUsage(THREE.DynamicDrawUsage));
-    const p = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['look', 2], ['tint', 3]]) p.setAttribute(n, new THREE.BufferAttribute(new Float32Array(PUFFS * k), k).setUsage(THREE.DynamicDrawUsage));
+    const p = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['look', 3], ['tint', 3]]) p.setAttribute(n, new THREE.BufferAttribute(new Float32Array(PUFFS * k), k).setUsage(THREE.DynamicDrawUsage));
     const pm = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uLow: { value: 0 } },
-      vertexShader: 'attribute vec2 look; attribute vec3 tint; varying float a, s; varying vec3 c; void main(){ a = look.y; s = look.x; c = tint; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = look.x * 620. / -v.z; }',
-      // uLow: smoke lying on the ground, thinned out towards it so that no hard line shows where the two meet
-      fragmentShader: 'uniform float uLow; varying float a, s; varying vec3 c; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c, a * smoothstep(1., .1, d) * mix(1., smoothstep(-.1, 1.1, .7 + (.5 - gl_PointCoord.y) * s * .55), uLow)); }',
+      transparent: true, depthWrite: false, uniforms: { uTall: { value: 1 } },
+      vertexShader: 'attribute vec3 look, tint; varying float a, s, h; varying vec3 c; void main(){ a = look.y; s = look.x; h = look.z; c = tint; vec4 v = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = look.x * 620. / -v.z; }',
+      // h: how high the puff's middle is above the ground, uTall: how tall one of size 1 is. Smoke thins out towards the ground, so that no hard line shows where the two meet
+      fragmentShader: 'uniform float uTall; varying float a, s, h; varying vec3 c; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c, a * smoothstep(1., .1, d) * smoothstep(0., .2 + .25 * s, h + (.5 - gl_PointCoord.y) * s * uTall)); }',
     });
     return { g, p, pm, n: 0, last: [null, null], puffs: Array.from({ length: PUFFS }, () => ({ life: 0 })), k: 0, acc: 0 };
   }, []);
-  useFrame((_, dt) => {
+  useFrame(({ gl, camera }, dt) => {
     const c = rig.car, sp = Math.hypot(c.vx, c.vz), driving = get().mode === 'driving';
     const skid = driving && c.grounded && sp > 5 && (c.slip > 0.2 || c.hand || (c.braking && sp > 16)) ? Math.min(1, c.slip * 2 + 0.35) : 0, dust = driving && c.grounded && !c.paved && sp > 7;
     rig.skid = skid;
@@ -140,17 +140,19 @@ function Tyres() {
         } else if (!l) s.last[i] = at;
       } else s.last[i] = null;
     });
-    const burn = rig.front, near = get().screen === 'showcase'; s.pm.uniforms.uLow.value = +burn; s.veil = damp(s.veil ?? 1, near ? 0 : 1, 7, dt); // the menus' car stands in its own smoke, which clears when the camera walks round it
+    const burn = rig.front, near = get().screen === 'showcase'; s.pm.uniforms.uTall.value = (1240 * Math.tan((camera.fov * Math.PI) / 360)) / gl.domElement.height;
+    if (s.burn && !burn) for (const q of s.puffs) q.life = 0; s.burn = burn; // the yard's smoke stays in the yard
+    s.veil = damp(s.veil ?? 1, near ? 0 : 1, 7, dt); // the menus' car stands in its own smoke, which clears when the camera walks round it
     s.acc += dt * ((skid && c.slip > 0.24) || dust ? 60 : burn ? 26 : 0);
     while (s.acc > 1) {
       s.acc--; const q = s.puffs[s.k = (s.k + 1) % PUFFS], o = s.k % 2 ? ax : -ax;
-      if (burn) { const far = Math.random(), wide = (Math.random() - 0.5) * 16; Object.assign(q, { x: c.x - sn * (2.8 + far * 5) + cs * (1 + wide), y: c.y + 0.5, z: c.z - cs * (2.8 + far * 5) - sn * (1 + wide), vx: cs * 0.5, vz: -sn * 0.5, life: 1, k: 0.2, dust: false, slow: 0.28 }); continue; }
-      Object.assign(q, { x: c.x - sn * 1.5 - cs * o, y: c.y + 0.25, z: c.z - cs * 1.5 + sn * o, vx: c.vx * 0.12 + Math.random() - 0.5, vz: c.vz * 0.12 + Math.random() - 0.5, life: 1, k: dust ? 0.3 : 0.12 + skid * 0.16, dust, slow: 0 });
+      if (burn) { const far = Math.random(), wide = (Math.random() - 0.5) * 16; Object.assign(q, { x: c.x - sn * (2.8 + far * 5) + cs * (1 + wide), y: c.y + 0.5, z: c.z - cs * (2.8 + far * 5) - sn * (1 + wide), vx: cs * 0.5, vz: -sn * 0.5, life: 1, k: 0.2, dust: false, slow: 0.28, floor: c.y }); continue; }
+      Object.assign(q, { x: c.x - sn * 1.5 - cs * o, y: c.y + 0.25, z: c.z - cs * 1.5 + sn * o, vx: c.vx * 0.12 + Math.random() - 0.5, vz: c.vz * 0.12 + Math.random() - 0.5, life: 1, k: dust ? 0.3 : 0.12 + skid * 0.16, dust, slow: 0, floor: c.y });
     }
     const { position, look, tint } = s.p.attributes;
     s.puffs.forEach((q, i) => {
       if (q.life > 0) { q.life -= dt * (q.slow || 0.9); q.x += q.vx * dt; q.z += q.vz * dt; q.y += dt * (q.slow ? 0.12 : 0.9); position.setXYZ(i, q.x, q.y, q.z); q.dust ? tint.setXYZ(i, 0.55, 0.43, 0.27) : tint.setXYZ(i, 0.82, 0.78, 0.72); }
-      look.setXY(i, q.slow ? 3 + (1 - q.life) * 3 : 0.6 + (1 - q.life) * 2.8, (q.slow ? Math.sin(Math.PI * Math.min(1, Math.max(0, q.life))) : Math.max(0, q.life) ** 1.4) * (q.k ?? 0) * (q.slow ? s.veil : 1));
+      look.setXYZ(i, q.slow ? 3 + (1 - q.life) * 3 : 0.6 + (1 - q.life) * 2.8, (q.slow ? Math.sin(Math.PI * Math.min(1, Math.max(0, q.life))) : Math.max(0, q.life) ** 1.4) * (q.k ?? 0) * (q.slow ? s.veil : 1), q.y - q.floor);
     });
     position.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
   });

@@ -392,3 +392,9 @@ Main menu, **Select Car**. Nine cars from Sketchfab: the M3 GTR, which was there
 Changed a file? Raise `?v=` in `garage.js`, or visitors keep the old one.
 
 Check: `node scripts/test-nfs-cars.mjs`.
+
+## 26. Tarmac close to
+
+`stones()` in `scene/shading.js` makes one small picture of crushed stone, with the slope of every stone. Roads (`worn`) lay it down at two sizes and two angles so that the repeat does not show, and the sun catches it. Far off it averages out by itself.
+
+Tyre smoke thins out towards the ground by its real height, so it has no straight edge, and the yard's smoke goes when you leave the menus.

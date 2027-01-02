@@ -1,6 +1,6 @@
 # /nfs quality audit, 2 January 2027
 
-What makes the cars look rough, what is wrong with the R35, and what separates the game from a AAA racer. **Since fixed:** all of section 1, and points 1 to 3 of section 2. Point 4 is better, not perfect. The rest still stands.
+What makes the cars look rough, what is wrong with the R35, and what separates the game from a AAA racer. **Since fixed:** all of section 1, points 1 to 3 of section 2, and points 1 and 4 of section 3 (road squares, smoke line). Point 4 of section 2 is better, not perfect. The rest still stands.
 
 Looked at: all nine cars up close at 1920 × 1080 on High, the original downloads against the files in the game, every wheel measured, four districts, and frame rates on the live site.
 

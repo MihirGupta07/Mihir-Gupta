@@ -4,6 +4,18 @@ import { MODELS, unpack } from './models';
 import { WATER_Y } from '../city';
 
 export const SUN = new THREE.Vector3(-0.62, 0.4, 0.5).normalize();
+// Crushed stone for the tarmac, close to. Each stone is the patch nearest to its own point. Red: how light it is, dark in the cracks. Green and blue: which way it slopes. Repeats without a seam
+function stones(size = 256, cells = 26) {
+  const rnd = (i, j, k) => { const v = Math.sin((((i % cells) + cells) % cells) * 127.1 + (((j % cells) + cells) % cells) * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const px = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = (x / size) * cells, v = (y / size) * cells, I = Math.floor(u), J = Math.floor(v); let a = 9, b = 9, dx = 0, dy = 0, tone = 0;
+    for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) { const ex = u - i - rnd(i, j, 1), ey = v - j - rnd(i, j, 2), d = Math.hypot(ex, ey); if (d < a) { b = a; a = d; dx = ex; dy = ey; tone = rnd(i, j, 3); } else if (d < b) b = d; }
+    const top = Math.min(1, (b - a) * 3.2), o = (y * size + x) * 4; // 0 in the crack between two stones
+    px[o] = 255 * (0.12 + top * (0.28 + 0.6 * tone * tone)); px[o + 1] = 127.5 + 110 * dx * (1.3 - top); px[o + 2] = 127.5 + 110 * dy * (1.3 - top); px[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(px, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
 export const sunRef = { light: null }; // the directional light, for the fog's shadow lookups
 // shared by every patched material, updated once a frame in Game.jsx
 export const U = {
@@ -13,6 +25,7 @@ export const U = {
   // the street around the car, for its paint and glass to mirror (Street in post.jsx): six pictures, and where each was taken from. Clear where there is only sky
   uStreet: { value: null }, uStreetOn: { value: 0 }, uFrom: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   // light baked for the ground (bake.js), and where the live sun shadows stop
+  uStones: { value: stones() },
   uSheet: { value: new THREE.Texture() }, // the picture sheet of the street models
   uBake: { value: null }, uLots: { value: null }, uShadowAt: { value: new THREE.Vector2() }, uLive: { value: 0 },
   uSea: { value: null }, uSeaMat: { value: new THREE.Matrix4() }, uSeaOn: { value: 0 },
@@ -126,13 +139,16 @@ export function surface(mat, opts) {
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(hue, mean, blur), mix(on, fall * .42, blur)); }
       }
     }`);
+    if (worn) f = f.replace('#include <common>', '#include <common>\nuniform sampler2D uStones; vec3 chip = vec3(0.);');
     if (worn) add('map_fragment', `{
       vec2 w = vWp.xz; float px = length(fwidth(w)), age = fbm(w * .024 + 50.), old = smoothstep(.49, .6, age), fresh = smoothstep(.4, .33, age), n = vnoise(w * 1.3);
       float lum = dot(diffuseColor.rgb, vec3(.33)), paint = smoothstep(.22, .36, lum); // leave the markings alone
       vec3 tar = diffuseColor.rgb * (1. + old * .3 - fresh * .3) * mix(vec3(1.), vec3(1.04, 1., .93), old);
       float web = min(abs(vnoise(w * .8 + n * .5) - .5), abs(vnoise(w.yx * 1.1 + 9. - n * .4) - .5)); // crazing, only where it is old
       tar *= 1. - .5 * old * smoothstep(.014 + px * .6, .004, web) * smoothstep(.1, .02, px) * smoothstep(.4, .6, vnoise(w * .13 + 4.));
-      tar *= 1. + (hash21(floor(w * 42.)) - .5) * .42 * smoothstep(.03, .006, px) + (hash21(floor(w * 17.)) - .5) * .16 * smoothstep(.07, .015, px); // stones in the mix
+      // stones in the mix, at two sizes and two angles so that the repeat does not show. Far off they average out by themselves
+      chip = texture2D(uStones, w * 2.9).rgb * .6 + texture2D(uStones, mat2(.8, .6, -.6, .8) * w * 1.13 + .37).rgb * .4 - vec3(.36, .5, .5);
+      tar *= 1. + chip.r * 1.5; chip *= 1. - paint * .6;
       diffuseColor.rgb = mix(tar, diffuseColor.rgb * (1. - .22 * old * step(.52, vnoise(w * 7.))), paint);
     }`);
     if (lots) add('color_fragment', `{
@@ -154,6 +170,7 @@ export function surface(mat, opts) {
       diffuseColor.rgb *= (1. - .45 * puddle) * (1. - .3 * damp);`);
     if (wet) add('roughnessmap_fragment', 'roughnessFactor = mix(roughnessFactor, .05, puddle);');
     if (wet) add('normal_fragment_maps', 'normal = normalize(mix(normal, uUpView, max(puddle * .96, damp * .45)) + (viewMatrix * vec4(ring.x, 0., ring.y, 0.)).xyz * .22);');
+    if (worn) add('normal_fragment_maps', 'normal = normalize(normal + (viewMatrix * vec4(chip.g, 0., chip.b, 0.)).xyz * .9);');
     if (water) {
       f = f.replace('#include <map_fragment>', `#include <map_fragment>
         float foam = smoothstep(.55, .0, vDepth + .35 * vnoise(vWp.xz * .55 + uTime * .3) - .1 * sin(uTime * .8 + vWp.x * .05)) * smoothstep(.35, .6, vnoise(vWp.xz * 1.7 - uTime * .2));
