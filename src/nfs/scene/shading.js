@@ -10,6 +10,8 @@ export const U = {
   uTime: { value: 0 }, uSun: { value: SUN }, uSunView: { value: new THREE.Vector3() }, uUpView: { value: new THREE.Vector3(0, 1, 0) },
   // planar mirrors: the road under the car, and the sea
   uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflY: { value: 0 }, uReflOn: { value: 0 },
+  // the street around the car, for its paint and glass to mirror (Street in post.jsx): six pictures, and where each was taken from. Clear where there is only sky
+  uStreet: { value: null }, uStreetOn: { value: 0 }, uFrom: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
   // light baked for the ground (bake.js), and where the live sun shadows stop
   uSheet: { value: new THREE.Texture() }, // the picture sheet of the street models
   uBake: { value: null }, uLots: { value: null }, uShadowAt: { value: new THREE.Vector2() }, uLive: { value: 0 },
@@ -40,6 +42,15 @@ export const NOISE = `
   float schlick(float ndv, float f0){ return f0 + (1. - f0) * pow(1. - clamp(ndv, 0., 1.), 5.); }
 `;
 
+// three's own reflection, with the street laid over the sky. The further a spot is from where a picture was taken, the more its view of it shifts: 12 m is about how far off the walls are
+const STREET = `
+  uniform samplerCube uStreet; uniform float uStreetOn; uniform vec3 uFrom[6];
+  vec4 streetAt(vec3 v, float rough){
+    vec3 a = abs(v); int i = a.x > a.y && a.x > a.z ? (v.x > 0. ? 0 : 1) : a.y > a.z ? (v.y > 0. ? 2 : 3) : (v.z > 0. ? 4 : 5);
+    vec4 c = textureLod(uStreet, v * 12. + vWp - uFrom[i], sqrt(rough) * 6.); return vec4(min(c.rgb, vec3(5.)), c.a) * uStreetOn;
+  }
+  ${THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/(vec3 getIBLRadiance[\s\S]*?)return envMapColor\.rgb \* envMapIntensity;/, '$1vec4 near = streetAt(reflectVec, roughness); return (envMapColor.rgb * (1. - near.a) + near.rgb) * envMapIntensity;')}`;
+
 /**
  * Every material gets, whatever its options: lamp, shop and tunnel light from the baked map, the car's headlights and brake lights, damp, and haze.
  * open: above the tunnels, so never inside one
@@ -52,6 +63,8 @@ export const NOISE = `
  * water: the sea itself; needs a `depth` attribute
  * bake: ground lit by the baked map, handing over to live shadows near the car
  * paint: a vehicle. Corners whose u is -9 are not painted: they ignore the instance's colour, and v is how rough they are. Below -19 it comes from the sheet of models.js
+ * own: each corner brings its own roughness and metal, in place of a uv
+ * street: mirrors the real street around the car, and the weather's sky above it
  * lots: paved ground around buildings, from paveLots in bake.js
  * fold: [w, h] size of the tiles in a sheet whose uvs were written by kit.js: tile 64 * column + 1 + u repeats inside its own cell, foldAt rows down
  * billboard: an instanced flat picture that turns to face the camera; the number of pictures side by side, and needs a `kind` attribute picking one
@@ -61,7 +74,7 @@ export const NOISE = `
  * blades: grass, one tuft for each `spot` (x, y, z, turn) and `tone` (colour, size), gone beyond this many metres
  */
 export function surface(mat, opts) {
-  const { fold = null, foldAt = 0, macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0, open = 0, glow = 0, lots = 0, paint = 0, litter = 0, sway = 0, blades = 0, worn = 0 } = opts;
+  const { fold = null, foldAt = 0, macro = 0, wet = 0, sss = 0, rim = 0, caustic = 0, water = 0, bake = 0, billboard = 0, open = 0, glow = 0, lots = 0, paint = 0, litter = 0, sway = 0, blades = 0, worn = 0, own = 0, street = 0 } = opts;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;${water ? 'attribute float depth; varying float vDepth;' : ''}`)
@@ -75,6 +88,7 @@ export function surface(mat, opts) {
         #endif
         vWp = (modelMatrix * q).xyz; }${water ? 'vDepth = depth;' : ''}`);
     if (paint) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRaw; varying vec2 vSheet;').replace('#include <color_vertex>', '#include <color_vertex>\nvRaw = -1.; vSheet = vec2(-1.); if (uv.x < -19.5) { vRaw = floor(uv.y) * .1; vSheet = vec2(uv.x + 21., fract(uv.y)); vColor.rgb = color.rgb; } else if (uv.x < -8.5) { vRaw = uv.y; vColor.rgb = color.rgb; }');
+    if (own) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOwn;').replace('#include <color_vertex>', '#include <color_vertex>\nvOwn = uv;');
     if (sway) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
       { float k = smoothstep(1.5, 8., position.y) * .09; transformed.x += sin(uTime * 1.3 + position.y * .9 + position.z * 1.7) * k; transformed.z += cos(uTime * 1.7 + position.x * 1.9) * k; }`);
     if (blades) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 spot, tone; uniform float uTime; varying vec3 vTone;').replace('#include <begin_vertex>', `vTone = tone.rgb; vec3 transformed;
@@ -91,7 +105,9 @@ export function surface(mat, opts) {
     const add = (chunk, code) => { f = f.replace(`#include <${chunk}>`, `#include <${chunk}>\n${code}`); };
     // bk: what bake.js knows about this spot. inside: under a tunnel roof, where no daylight comes
     add('clipping_planes_fragment', `vec3 bk = texture2D(uBake, vWp.xz / 1900. + .5).rgb; float inside = ${open ? '0.' : '1. - smoothstep(.06, .24, bk.b)'}, damp = uDamp * (1. - inside);`);
-    add('roughnessmap_fragment', 'roughnessFactor *= 1. - .42 * damp;');
+    if (own) { f = f.replace('#include <common>', '#include <common>\nvarying vec2 vOwn;'); add('metalnessmap_fragment', 'metalnessFactor = vOwn.y;'); }
+    add('roughnessmap_fragment', `${own ? 'roughnessFactor = vOwn.x;' : ''} roughnessFactor *= 1. - .42 * damp;`);
+    if (street) f = f.replace('#include <envmap_physical_pars_fragment>', STREET);
     if (paint) { f = f.replace('#include <common>', '#include <common>\nvarying float vRaw; varying vec2 vSheet; uniform sampler2D uSheet;'); add('color_fragment', '{ vec3 q = texture2D(uSheet, vSheet).rgb; if (vSheet.x >= 0.) diffuseColor.rgb *= q; }'); add('metalnessmap_fragment', 'if (vRaw >= 0.) { roughnessFactor = vRaw; metalnessFactor = 0.; }'); }
     if (blades) { f = f.replace('#include <common>', '#include <common>\nvarying vec3 vTone;'); add('map_fragment', 'diffuseColor.rgb *= vTone * 2.7;'); }
     if (glow) add('emissivemap_fragment', 'totalEmissiveRadiance *= uGlow;');
@@ -168,10 +184,12 @@ export function surface(mat, opts) {
       float through = pow(clamp(dot(V, -normalize(uSunView + normal * .35)), 0., 1.), 3.), wrap = clamp((.5 - dot(normal, uSunView)) / 1.5, 0., 1.);
       outgoingLight += diffuseColor.rgb * vec3(1.45, .95, .32) * (through * 3.2 + wrap * .55) * ${sss.toFixed(2)};
     }`);
+    // a panel's edge is thinner than a pixel, and would glint in some pixels and not in others: where the surface bends that fast, only its plain colour is left
+    if (street) last('float bend = smoothstep(.2, .9, length(fwidth(vNormal))); outgoingLight = mix(outgoingLight, diffuseColor.rgb * .25 + totalEmissiveRadiance, bend);');
     if (rim) last(`{
       vec3 V = normalize(vViewPosition);
       float edge = pow(1. - clamp(dot(normal, V), 0., 1.), 3.2), into = clamp(.5 - .5 * dot(V, uSunView), 0., 1.);
-      outgoingLight += edge * mix(vec3(.42, .48, .54), vec3(1.7, 1.12, .55), into * into) * (.35 + .65 * clamp(dot(normal, uUpView) + .35, 0., 1.)) * ${rim.toFixed(2)}${paint ? ' * (1. - .8 * smoothstep(.3, .7, vRaw))' : ''};
+      outgoingLight += edge * mix(vec3(.42, .48, .54), vec3(1.7, 1.12, .55), into * into) * (.35 + .65 * clamp(dot(normal, uUpView) + .35, 0., 1.)) * ${rim.toFixed(2)}${street ? ' * (1. - bend)' : ''}${paint ? ' * (1. - .8 * smoothstep(.3, .7, vRaw))' : ''};
     }`);
     if (wet) last(`if (uReflOn > 0.) {
       vec4 r = uReflMat * vec4(vWp, 1.);

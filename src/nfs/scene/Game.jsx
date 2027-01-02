@@ -11,7 +11,7 @@ import { Life } from './Life';
 import { HeroCar, file } from './Gtr';
 export { street } from './shading'; // eslint-disable-line react-refresh/only-export-components
 import { SUN, U, NOISE, HAZE, sunRef } from './shading';
-import { Mirrors, VolumetricFog, MotionBlur, Grade } from './post';
+import { Mirrors, Street, VolumetricFog, MotionBlur, Grade } from './post';
 import { WEATHER } from '../weather';
 import { occlude, stats } from './stream';
 import { PLACES, DISCOVER_R, INTERACT_R, districtAt, roadsNear, solidsNear, ground, ceiling, lamps } from '../city';
@@ -48,7 +48,7 @@ const skyMat = () => new THREE.ShaderMaterial({
 });
 function Sky() {
   const m = useMemo(skyMat, []);
-  return <mesh material={m} frustumCulled={false} renderOrder={-1}><sphereGeometry args={[10, 32, 20]} /></mesh>;
+  return <mesh name="sky" material={m} frustumCulled={false} renderOrder={-1}><sphereGeometry args={[10, 32, 20]} /></mesh>;
 }
 
 // Hands the chosen weather to the shaders, and captures its sky over a patch of ground for glossy things to reflect
@@ -205,7 +205,7 @@ function Loop() {
 
     // body: position from physics, lean and squat from the forces on it
     const b = body.current, lat = clamp(c.yawRate * c.vf * 0.0042, -0.075, 0.075), jolt = c.landed * 0.006;
-    b.position.set(c.x, c.y - jolt, c.z);
+    rig.body = b; b.position.set(c.x, c.y - jolt, c.z);
     b.rotation.set(-c.pitch * -1 - clamp(c.ax * 0.0026, -0.045, 0.04), c.yaw, c.roll + lat, 'YXZ');
     camPose(camera, cam.current, c, s, dt, state.clock.elapsedTime);
     U.uTime.value = state.clock.elapsedTime;
@@ -370,7 +370,7 @@ export default function Game() {
       <Weather w={w} /><Sky /><Sun shadows={high && w.shadows} w={w} />{w.rain > 0 && <Rain count={high ? DROPS : DROPS / 2} />}
       <Ground blades={high ? [46, 150] : [24, 70]} /><Buildings reach={high ? 90 : 40} /><Places /><Trees reach={high ? 130 : 70} /><Lamps /><Signals /><Setpieces />
       <Traffic count={high ? 34 : 20} /><Life people={high ? 130 : 50} />
-      {(import.meta.env.DEV || perf) && <Meter />}<Loop />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
+      {(import.meta.env.DEV || perf) && <Meter />}<Loop /><Street fine={high} />{high && <Mirrors />}<Shadow /><Tyres /><Ready />
       <EffectComposer ref={fx} multisampling={high ? 0 : 4}>
         {high && <N8AO halfRes aoRadius={3.2} distanceFalloff={0.6} intensity={2.4} color="#0d131a" quality="medium" />}
         {blur ? <MotionBlur /> : <></>}

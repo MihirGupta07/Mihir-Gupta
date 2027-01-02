@@ -39,6 +39,7 @@ export function Traffic({ count }) {
   const pools = useRef(), lamps = useRef(), pool = useMemo(spill, []);
   const lens = useMemo(() => new THREE.BoxGeometry(0.34, 0.14, 0.08), []);
   const body = useMemo(() => batch(Object.fromEntries(Object.entries(FLEET).map(([k, f]) => [k, (q) => { q.noWheels = q.fine; f.draw(q, k); }])), carPaint(), count, true), [count]);
+  useEffect(() => { body.mesh.userData.traffic = true; }, [body]); // big enough to show in the paint of your car
   const wheels = useMemo(() => { const b = batch(Object.fromEntries(Object.keys(FLEET).map((k) => [k, (q) => wheelOf(q, k)])), carPaint(), count * 4); b.mesh.castShadow = false; return b; }, [count]);
   useEffect(() => { rig.traffic = makeTraffic(count, rig.car); return () => { rig.traffic = null; body.mesh.dispose(); wheels.mesh.dispose(); }; }, [count, body, wheels]);
   useFrame(({ camera, clock }, raw) => {

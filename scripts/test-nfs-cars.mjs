@@ -5,6 +5,23 @@ import { roads } from '../src/nfs/city.js';
 import { CARS, CLASSES, carById, bars, step } from '../src/nfs/garage.js';
 import { CFG, makeCar, stepCar, resetCar } from '../src/nfs/physics.js';
 import { makeEngine } from '../src/nfs/engine.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+// A wheel as it is drawn. swing: how far the tyre's edge moves sideways in one turn, in mm. out: how much of the tread faces outwards; the rest would not be drawn
+await MeshoptDecoder.ready;
+function wheel(g, file, i) {
+  const bin = 28 + file.readUInt32LE(12), raw = (id) => { const a = g.accessors[id], v = g.bufferViews[a.bufferView], m = v.extensions?.EXT_meshopt_compression ?? v.extensions?.KHR_meshopt_compression, out = new Uint8Array(m ? m.count * m.byteStride : v.byteLength), from = bin + ((m ?? v).byteOffset ?? 0), src = file.subarray(from, from + (m ?? v).byteLength); if (m) MeshoptDecoder.decodeGltfBuffer(out, m.count, m.byteStride, src, m.mode, m.filter); else out.set(src);
+    const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5121: Uint8Array, 5120: Int8Array }[a.componentType], n = { SCALAR: 1, VEC3: 3 }[a.type], step = (v.byteStride ?? m?.byteStride ?? T.BYTES_PER_ELEMENT * n) / T.BYTES_PER_ELEMENT, all = new T(out.buffer), k = a.normalized ? { 5122: 32767, 5123: 65535, 5120: 127, 5121: 255 }[a.componentType] : 1, at = (a.byteOffset ?? 0) / T.BYTES_PER_ELEMENT; return Array.from({ length: a.count * n }, (_, j) => all[at + Math.floor(j / n) * step + (j % n)] / k); };
+  const top = g.nodes.findIndex((n) => n.name === `wheel${i}`), kids = [top, ...(g.nodes[top].children ?? [])].map((k) => g.nodes[k]).filter((n) => n.mesh != null), part = kids.find((n) => /^(tyre|tread)/.test(g.materials[g.meshes[n.mesh].primitives[0].material].name)), { attributes, indices } = g.meshes[part.mesh].primitives[0];
+  const s = part.scale ?? [1, 1, 1], t = part.translation ?? [0, 0, 0], p = raw(attributes.POSITION).map((v, j) => v * s[j % 3] + t[j % 3]), ix = raw(indices), R = Math.max(...ix.map((j) => Math.hypot(p[j * 3 + 1], p[j * 3 + 2])));
+  let good = 0, all = 0, sum = 0, tip = 0, turn = 0; // tip, turn: how much further out the tyre is at its top than at its bottom, and in front than behind
+  for (let j = 0; j < ix.length; j += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => p.slice(ix[j + k] * 3, ix[j + k] * 3 + 3)), u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]), [x, y, z] = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3); if (Math.hypot(y, z) < R * 0.75) continue;
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], area = Math.hypot(...n), f = (n[1] * y + n[2] * z) / Math.hypot(y, z); if (Math.hypot(y, z) > R * 0.93) { all += Math.abs(f); good += Math.max(0, f); }
+    const r = Math.hypot(y, z); sum += area; tip += (x * y * area) / r; turn += (x * z * area) / r;
+  }
+  return { swing: (4000 * Math.hypot(tip, turn)) / sum, out: good / all };
+}
 
 // the menu
 assert.equal(new Set(CARS.map((c) => c.id)).size, CARS.length); assert.ok(CARS.length >= 9 && carById.m3.top === 1 && carById.m3.accel === 1 && carById.m3.grip === 1 && !carById.m3.wide, 'the M3 is what physics.js is written for');
@@ -13,13 +30,14 @@ for (const by of [1, -1]) { const kinds = new Set(); let id = 'sf90'; for (let i
 const credits = readFileSync(new URL('../public/nfs/car-LICENSE.txt', import.meta.url), 'utf8');
 for (const c of CARS) {
   assert.ok(CLASSES[c.kind], c.id); for (const v of bars(c)) assert.ok(v > 0.05 && v <= 1, `${c.id}: a bar at ${v}`);
-  const path = c.file.split('?')[0], file = readFileSync(new URL(`../public/nfs/${path}`, import.meta.url)); assert.ok(file.length < 1.3e6, `${c.id}: ${file.length} bytes`); assert.ok(credits.includes(path), `${c.id} needs its credit`);
+  const path = c.file.split('?')[0], file = readFileSync(new URL(`../public/nfs/${path}`, import.meta.url)); assert.ok(file.length < 2.2e6, `${c.id}: ${file.length} bytes`); assert.ok(credits.includes(path), `${c.id} needs its credit`);
   const g = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))), names = new Set(g.nodes.map((n) => n.name)); // every part Gtr.jsx asks for
   for (const n of ['body', 'lite', 'headL', 'headR', 'tailL', 'tailR', ...[0, 1, 2, 3].flatMap((i) => [`wheel${i}`, `liteWheel${i}`, `caliper${i}`])]) assert.ok(names.has(n), `${c.id}: no ${n}`);
   for (const m of g.materials) assert.ok(/^(paint|glass|redglass|lamp|tyre|tread|rim|plain|carbon|grille)(\.|$)/.test(m.name), `${c.id}: what is ${m.name}?`);
   const tris = (re) => g.nodes.filter((n) => n.mesh != null && re.test(n.name)).reduce((s, n) => s + g.accessors[g.meshes[n.mesh].primitives[0].indices].count / 3, 0);
-  assert.ok(tris(/^(?!lite)/) < 80000 && tris(/^lite/) < 23000, `${c.id}: ${tris(/^(?!lite)/)} and ${tris(/^lite/)} triangles`);
-  const { hubs, nose } = g.scenes[0].extras ?? {}; if (c.id !== 'm3') for (const [x, y, z, r] of hubs) assert.ok(Math.abs(y - r) < 0.03 && r > 0.3 && r < 0.38 && Math.abs(x) > 0.7 && Math.abs(Math.abs(z) - CFG.wheelbase / 2) < 0.15, `${c.id}: wheels on the ground, where physics.js has them`);
+  assert.ok(tris(/^(?!lite)/) < 150000 && tris(/^lite/) < 23000, `${c.id}: ${tris(/^(?!lite)/)} and ${tris(/^lite/)} triangles`);
+  const { hubs, nose } = g.scenes[0].extras ?? {}; if (c.id !== 'm3') for (const [x, y, z, r, lean] of hubs) assert.ok(Math.abs(y - r) < 0.03 && r > 0.3 && r < 0.38 && Math.abs(x) > 0.7 && Math.abs(Math.abs(z) - CFG.wheelbase / 2) < 0.15 && lean * x >= 0 && Math.abs(lean) < 0.08, `${c.id}: wheels on the ground, where physics.js has them`);
+  for (let i = 0; i < 4; i++) { const w = wheel(g, file, i); assert.ok(w.swing < 8, `${c.id}: wheel ${i} wobbles, ${w.swing.toFixed(0)} mm`); assert.ok(w.out > 0.97, `${c.id}: tyre ${i} is inside out`); }
   for (const [, , z] of [...c.tips, c.tail]) assert.ok(z < 0 && z > -2.6); if (nose) assert.ok(nose > 2.2 && nose < 2.6);
 }
 

@@ -59,6 +59,25 @@ export function Mirrors() {
   return null;
 }
 
+// ---------- the street in the paint ----------
+// What the car mirrors: a small picture in each of six directions, one of them taken anew every frame. The sky is left out, and comes from the weather
+const ORDER = [0, 4, 1, 2, 5, 3]; // left and right, ahead and behind, up; down last
+export function Street({ fine }) {
+  const s = useMemo(() => { const rt = new THREE.WebGLCubeRenderTarget(fine ? 128 : 64, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); return { rt, cam: new THREE.CubeCamera(0.5, 400, rt), n: 0 }; }, [fine]);
+  useEffect(() => () => { s.rt.dispose(); U.uStreet.value = null; U.uStreetOn.value = 0; }, [s]);
+  useFrame(({ gl, scene }) => {
+    const { cam, rt } = s, c = rig.car, i = ORDER[s.n++ % 6], sky = scene.getObjectByName('sky'), was = gl.getRenderTarget(), fresh = gl.shadowMap.autoUpdate;
+    if (cam.coordinateSystem !== gl.coordinateSystem) { cam.coordinateSystem = gl.coordinateSystem; cam.updateCoordinateSystem(); }
+    cam.position.set(c.x, c.y + 0.9, c.z); cam.updateMatrixWorld(); U.uFrom.value[i].copy(cam.position);
+    const whole = brief(150, 30), small = scene.children.filter((o) => o.visible && (o === sky || o === rig.body || ((o.isBatchedMesh || o.isInstancedMesh || o.isPoints || o.isLine) && !o.userData.traffic))); // people, bins, signs and leaves are too small to make out in it
+    for (const o of small) o.visible = false; scene.matrixWorldAutoUpdate = false;
+    gl.shadowMap.autoUpdate = false; gl.setRenderTarget(rt, i); gl.clear(); gl.render(scene, cam.children[i]); gl.setRenderTarget(was); gl.shadowMap.autoUpdate = fresh;
+    for (const o of small) o.visible = true; scene.matrixWorldAutoUpdate = true; whole();
+    U.uStreet.value = rt.texture; U.uStreetOn.value = +(s.n >= 6);
+  });
+  return null;
+}
+
 // ---------- grade ----------
 // The look of the whole game, in one place: muted colour, blue-grey shadows, warm highlights, blacks that never quite close.
 // Runs after tone mapping.
