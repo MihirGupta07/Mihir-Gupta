@@ -1,10 +1,11 @@
 import { useRef, useState, useLayoutEffect } from 'react';
-import { rig, useGame, get, set, drive, openDossier, openScreen, setSetting, resetGame, listed, turn, cut, toMenu } from '../store';
+import { rig, useGame, get, set, drive, openDossier, openScreen, setSetting, resetGame, listed, turn, cut, toMenu, changeCar } from '../store';
 import { DISTRICTS, districtAt } from '../city';
 import { WEATHER } from '../weather';
 import { click, confirm, startAudio, STATIONS } from '../audio';
 import { Gothic, Blot, Smear, Tag, Logo, Icon } from './Ink';
 import { Steering } from './Touch';
+import { PAD } from './Hud';
 import Cars from './Cars';
 import Radio from './Radio';
 import { DIAL } from '../tunes';
@@ -40,8 +41,13 @@ function Dock({ title, items: all, as }) {
 const Plate = ({ name, hints }) => (
   <div className="plate page"><Smear /><p>{name}</p><div className="hints"><Hints list={hints} /></div></div>
 );
-export const Hints = ({ list }) => list.filter(Boolean).map(([k, label, go]) => (typeof go === 'string'
-  ? <a key={k} href={go} data-key={k}><kbd>{k}</kbd>{label}</a> : !go ? <span key={k} data-key={k}><kbd>{k}</kbd>{label}</span> : <button key={k} data-key={k} onClick={go}><kbd>{k}</kbd>{label}</button>));
+export const Hints = ({ list }) => {
+  const pad = PAD[useGame((s) => s.gamepad)] ?? {};
+  return list.filter(Boolean).map(([k, label, go]) => {
+    const all = <>{pad[k] !== null && <kbd>{pad[k] ?? k}</kbd>}{label}</>;
+    return typeof go === 'string' ? <a key={k} href={go} data-key={k}>{all}</a> : !go ? <span key={k} data-key={k}>{all}</span> : <button key={k} data-key={k} onClick={go}>{all}</button>;
+  });
+};
 const accept = () => { const el = document.querySelector('.dock .on'); el?.click(); };
 
 const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or any car maker. Cars adapted from models by Ddiaz Design, vecarz and memoov: <a href="/nfs/car-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY-NC-SA and CC BY</a>. Traffic and street models by Daniel Zhabotinsky, FrodoUndead, VR.Space, KMB3D, sergeilihandristov, Jotrain Models, Just8, chrisg4919, txnomod and R3indeer: <a href="/nfs/street-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY</a>.</p>;
@@ -92,7 +98,7 @@ export function PauseMenu() {
   return (
     <div className="front paused" role="dialog" aria-label="Paused">
       <Dock title="pause menu" items={[
-        ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], isTouch && ['Reset the Car', 'reset', () => { rig.wantReset = true; resume(); }], ['Driver Profile', 'profile', () => openDossier('profile')],
+        ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], ['Change Car', 'cars', changeCar], isTouch && ['Reset the Car', 'reset', () => { rig.wantReset = true; resume(); }], ['Driver Profile', 'profile', () => openDossier('profile')],
         ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Contact', 'contact', () => openDossier('contact')], ['Radio', 'radio', () => openScreen('radio')], ['Options', 'settings', () => openScreen('settings')], ['Quit to Main Menu', 'exit', toMenu],
       ]} />
       <Plate name="Mihir" hints={[['Esc', 'Resume', () => { click(); resume(); }], ['Enter', 'Accept', accept]]} />
@@ -102,6 +108,7 @@ export function PauseMenu() {
 
 const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['T', 'Next song'], ['F', 'Performance panel'], ['Esc', 'Pause']];
 const THUMBS = [['Left thumb', 'Steer, with the slider'], ['Turn the phone', 'Steer, with tilt'], ['Gas', 'Accelerate'], ['Brake', 'Brake, reverse'], ['Drift', 'Handbrake'], ['Nitro', 'Nitrous, and gas'], ['Small map', 'World map'], ['Name bar', 'Pull in at a location'], ['Radio', 'Next radio station']];
+const BUTTONS = (s) => [['Left stick', 'Steer'], [s ? 'R2' : 'Right trigger', 'Accelerate'], [s ? 'L2' : 'Left trigger', 'Brake, reverse'], [s ? '✕' : 'A', 'Handbrake'], [s ? '○' : 'B', 'Nitrous'], [s ? '□' : 'X', 'Pull in at a location'], [s ? '△' : 'Y', 'Change camera'], ['Right stick', 'Look around'], [s ? 'L1' : 'LB', 'Look back'], [s ? 'R1' : 'RB', 'Next radio station'], ['Cross, up', 'Next song'], ['Cross, down', 'Reset the car'], [s ? 'Create' : 'View', 'World map'], [s ? 'Options' : 'Menu', 'Pause']];
 const LEVELS = Array.from({ length: 11 }, (_, i) => [i / 10, `${i * 10}%`]), ONOFF = [[false, 'Off'], [true, 'On']];
 const ROWS = [
   ...(isTouch ? [['steering', 'Steering', [['slider', 'Thumb slider'], ['tilt', 'Tilt the phone']]]] : []),
@@ -122,14 +129,14 @@ function Row({ k, label, opts, first }) {
   );
 }
 function Options() {
-  const [sure, setSure] = useState(false), back = () => { click(); openScreen(null); };
+  const pad = useGame((s) => s.gamepad), [sure, setSure] = useState(false), back = () => { click(); openScreen(null); };
   return (
     <div className={`sheetpage page ${get().mode === 'paused' ? 'dark' : ''}`} role="dialog" aria-label="Options">
       <Gothic>options</Gothic>
       <div className="panels" data-menu>
         <section className="hatched">{ROWS.map(([k, label, opts], i) => <Row key={k} k={k} label={label} opts={opts} first={!i} />)}
           <button className="opt" onMouseEnter={(e) => e.currentTarget.focus({ preventScroll: true })} onFocus={click} onBlur={() => setSure(false)} onClick={() => (sure ? resetGame() : setSure(true))}><span>Discoveries and Options</span><i /><b>{sure ? 'Erase it all?' : 'Reset'}</b><i /></button></section>
-        <dl className="controls hatched">{(isTouch ? THUMBS : CONTROLS).map(([k, v]) => <div key={k}><dt>{v}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl>
+        <dl className="controls hatched">{(pad ? BUTTONS(pad === 'sony') : isTouch ? THUMBS : CONTROLS).map(([k, v]) => <div key={k}><dt>{v}</dt><dd><kbd>{k}</kbd></dd></div>)}</dl>
       </div>
       <div className="hints"><Hints list={[['Esc', 'Back', back]]} /></div>
       <Credits />

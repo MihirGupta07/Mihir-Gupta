@@ -48,6 +48,7 @@ export default function Cars() {
           <p className="count">{car.id === mine && <em>Your car</em>}<span>{CARS.indexOf(car) + 1}/{CARS.length}</span></p>
           <div className="name">{arrow('ArrowLeft', 'Previous car', 'chev left')}{title}{arrow('ArrowRight', 'Next car', 'chev')}</div>
           <dl>{bars(car).map((v, i) => <div key={i}><dt>{['Top Speed', 'Acceleration', 'Handling'][i]}</dt><dd style={{ '--v': v }} role="meter" aria-label={['Top Speed', 'Acceleration', 'Handling'][i]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)} /></div>)}</dl>
+          <p className="spec"><b>{[`${car.kg.toLocaleString('en')} kg`, car.drive === 'all' ? 'All-wheel drive' : 'Rear-wheel drive', `${car.gears.length} gears`, car.air].join(' · ')}</b><span>{car.says}</span></p>
         </section>
       </>}
       <div className="page keys"><Smear /><div className="hints"><Hints list={show ? [['Esc', 'Back', back], ['9', 'Zoom In', () => zoom(0.88)], ['0', 'Zoom Out', () => zoom(1.14)], !isTouch && ['← → ↑ ↓', 'View Car']]

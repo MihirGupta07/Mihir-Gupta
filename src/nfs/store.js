@@ -33,6 +33,8 @@ let state = {
   tuning: null, // on: nothing heard yet. none: nothing came
   mine: Array.isArray(saved.mine) ? saved.mine : [], // the songs on My Station
   minimap: true,
+  gamepad: null, // xbox or sony, while one is what the player uses
+  parked: false, // the car page was opened from the pause menu
   tutorial: !saved.tutorialDone,
   found: (saved.found ?? []).filter((id) => placeById[id]),
   settings: { ...DEFAULTS, ...saved.settings },
@@ -61,7 +63,7 @@ export function save() {
   try { localStorage.setItem(SAVE, JSON.stringify({ found, settings, mine: songs, file: mine().file, tutorialDone: !tutorial, car: state.hasSave ? { x: car.x, z: car.z, yaw: car.yaw } : null })); } catch { /* private mode */ }
 }
 export const setSetting = (k, v) => { set((s) => ({ settings: { ...s.settings, [k]: v }, ...(k === 'station' && { song: null, tuning: null }) })); save(); };
-export const pickCar = (id) => { setSetting('car', id); rig.road.spec = mine(); };
+export const pickCar = (id) => { setSetting('car', id); const c = rig.road; c.spec = mine(); c.gear = Math.min(c.gear, c.spec.gears.length); c.spool = 0; };
 
 // ---------- moving between pages ----------
 // As in 2005: the page fades out, the camera swings to its next mark, and the next page fades in on the way.
@@ -106,7 +108,12 @@ export function discover(id) {
 export const openDossier = (type, id) => turn(() => { set((s) => ({ dossier: { type, id }, back: s.mode === 'dossier' ? s.back : s.mode, mode: 'dossier' })); save(); });
 export const openPlace = (id) => { const p = placeById[id]; discover(id); openDossier(p.type, p.id); };
 export const goBack = () => turn(() => set((s) => ({ mode: s.back === 'dossier' ? 'driving' : s.back, dossier: null })));
-export const openScreen = (screen) => turn(() => set({ screen }));
+export const openScreen = (screen) => turn(() => {
+  if (!state.parked || screen === 'cars' || screen === 'showcase') return set({ screen });
+  rig.car = rig.road; set({ screen: null, mode: 'paused', parked: false }); // back to where the car was left
+});
+/** From the pause menu to the yard, where cars are chosen. The one in the city waits as it is */
+export const changeCar = () => turn(() => { save(); rig.car = makeCar(YARD); set({ mode: 'menu', screen: 'cars', parked: true }); });
 export function setWaypoint(id) {
   const p = id && placeById[id];
   set({ waypoint: p ? id : null });

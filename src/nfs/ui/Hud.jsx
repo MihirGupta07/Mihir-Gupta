@@ -120,12 +120,12 @@ function Flash({ name, value, ms, rest = null, children }) { // give it a key of
 }
 
 function Radio() {
-  const station = useGame((s) => s.settings.station), song = useGame((s) => s.song), tuning = useGame((s) => s.tuning), st = STATIONS[station], id = `${station} ${song?.id ?? tuning}`;
+  const station = useGame((s) => s.settings.station), song = useGame((s) => s.song), tuning = useGame((s) => s.tuning), pad = useGame((s) => s.gamepad), st = STATIONS[station], id = `${station} ${song?.id ?? tuning}`;
   const [top, low] = !st ? ['Radio off', 'Engine only'] : song ? [song.title, song.by] : [st.name, tuning === 'on' ? 'Tuning in...' : tuning ? 'No signal' : st.track];
   const badge = <i>{st ? 'FM' : 'OFF'}</i>, change = isTouch ? () => setSetting('station', nextStation(station)) : undefined; // on a phone the badge stays, to be tapped
   return (
     <Flash key={id} name="radio" value={id} ms={6000} rest={isTouch && <div className="trax" onClick={change}>{badge}</div>}>
-      <div className="trax" onClick={change}>{badge}<div><p><b>{top}</b><span>{low}</span><span>{song && st && `${st.name} · `}{isTouch ? 'Tap' : 'N'} to change</span></p><em>RADIO</em></div></div>
+      <div className="trax" onClick={change}>{badge}<div><p><b>{top}</b><span>{low}</span><span>{song && st && `${st.name} · `}{pad ? (pad === 'sony' ? 'R1' : 'RB') : isTouch ? 'Tap' : 'N'} to change</span></p><em>RADIO</em></div></div>
     </Flash>
   );
 }
@@ -142,9 +142,10 @@ function Target({ id }) { // ponytail: as the crow flies; measure along rig.path
   return <div className="target"><span>{p.name}:</span><b ref={ref} /></div>;
 }
 
+export const PAD = { xbox: { Enter: 'A', Esc: 'B', E: 'X', 3: 'X', 9: 'RT', 0: 'LT', Q: null }, sony: { Enter: '✕', Esc: '○', E: '□', 3: '□', 9: 'R2', 0: 'L2', Q: null } }; // what a gamepad calls the keys; null: it has no such button
 const Key = ({ children }) => <kbd>{children}</kbd>;
 function Tutorial() {
-  const on = useGame((s) => s.tutorial);
+  const on = useGame((s) => s.tutorial), pad = useGame((s) => s.gamepad), sony = pad === 'sony';
   useEffect(() => {
     if (!on) return;
     let moved = 0; const id = setInterval(() => { if (Math.abs(rig.car.vf) > 5 && (moved += 0.5) > 11) { set({ tutorial: false }); save(); } }, 500);
@@ -153,7 +154,7 @@ function Tutorial() {
   if (!on) return null;
   return (
     <div className="tutorial">
-      {!isTouch && <><div><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</div>
+      {pad ? <><div><Key>{sony ? 'R2' : 'RT'}</Key> Gas</div><div><Key>{sony ? 'L2' : 'LT'}</Key> Brake</div><div><Key>{PAD[pad].Enter}</Key> Handbrake</div><div><Key>{PAD[pad].Esc}</Key> Nitrous</div></> : !isTouch && <><div><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</div>
         <div><Key>Space</Key> Handbrake</div>
         <div><Key>Shift</Key> Nitrous</div>
         <div><Key>Tab</Key> Map</div></>}
@@ -163,7 +164,7 @@ function Tutorial() {
 }
 
 export default function Hud() {
-  const district = useGame((s) => s.district), near = useGame((s) => s.near), toast = useGame((s) => s.toast), minimap = useGame((s) => s.minimap), waypoint = useGame((s) => s.waypoint), place = near && placeById[near];
+  const district = useGame((s) => s.district), near = useGame((s) => s.near), toast = useGame((s) => s.toast), minimap = useGame((s) => s.minimap), waypoint = useGame((s) => s.waypoint), pad = useGame((s) => s.gamepad), place = near && placeById[near];
   return (
     <div className="hud">
       <Radio />
@@ -174,7 +175,7 @@ export default function Hud() {
       </div>
       <div className="events">
         <NearMiss />
-        {place && <button className="event prompt" onClick={() => { release(); openPlace(place.id); }}><p>{isTouch ? 'Visit ' : <Key>E</Key>}{place.name}</p></button>}
+        {place && <button className="event prompt" onClick={() => { release(); openPlace(place.id); }}><p>{pad ? <Key>{PAD[pad].E}</Key> : isTouch ? 'Visit ' : <Key>E</Key>}{place.name}</p></button>}
       </div>
       {waypoint && <Target id={waypoint} />}
       {minimap && <Radar />}

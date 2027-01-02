@@ -17,6 +17,7 @@ import { occlude, stats } from './stream';
 import { PLACES, DISCOVER_R, INTERACT_R, districtAt, roadsNear, solidsNear, ground, ceiling, lamps } from '../city';
 import { softNear, KINDS as PROP_KINDS } from '../dressing';
 import { stepCar, resetCar, inWater } from '../physics';
+import { makeRide, stepRide } from '../ride';
 import { stepTraffic } from '../traffic';
 import { stepTrain, hitTrain, crossings } from '../life';
 import { isTouch } from '../touch';
@@ -174,11 +175,12 @@ function Loop() {
     // about six seconds of slow driving lowers the graphics; one long frame counts for little, so a loading hitch doesn't
     t.slow = driving && s.settings.quality === 'high' && raw > 1 / 32 ? t.slow + Math.min(raw, 0.25) : Math.max(0, t.slow - raw * 3);
     if (t.slow > 6) { t.slow = 0; set((v) => ({ settings: { ...v.settings, quality: 'low' } })); toast('Graphics', 'Lowered to keep things smooth'); }
+    if (rig.ride?.car !== c) rig.ride = makeRide(c);
     if (driving || s.mode === 'menu') {
       const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
       for (let i = 0; i < n; i++) {
         rig.time += h;
-        if (driving) stepCar(c, rig.input, h);
+        if (driving) { stepCar(c, rig.input, h); stepRide(rig.ride, c, h, s.settings.reduced); }
         if (rig.traffic) stepTraffic(rig.traffic, c, rig.time, h);
         if (s.settings.life) { stepTrain(h, c); if (driving) hitTrain(c); } else for (const q of crossings) q.shut = false;
       }
@@ -194,7 +196,7 @@ function Loop() {
         if (!hit) return;
         const f = k.long ? 0.35 : 0.75, a = Math.atan2(p.x - c.x, p.z - c.z), side = Math.random() * pace * 0.2;
         p.loose = { t: 0, x: p.x, y: p.y, z: p.z, vx: c.vx * f + Math.sin(a) * side, vz: c.vz * f + Math.cos(a) * side, vy: k.long ? 1 : Math.min(6, 1 + pace * 0.14), tip: 0, spin: 3 + Math.random() * 4, ax: c.vx / pace, az: c.vz / pace };
-        rig.loose.add(p); c.vx *= 1 - k.soft; c.vz *= 1 - k.soft; c.hit = Math.max(c.hit, Math.min(5, 1 + k.soft * 50));
+        rig.loose.add(p); c.vx *= 1 - k.soft / c.spec.heavy; c.vz *= 1 - k.soft / c.spec.heavy; c.hit = Math.max(c.hit, Math.min(5, 1 + k.soft * 50));
       });
       for (const l of lamps) if (!l.hit && !l.solid && Math.abs(l.x - c.x) < 3 && Math.abs(l.z - c.z) < 3) {
         const dx = l.x - c.x, dz = l.z - c.z, f = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw), r = -dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw);
@@ -205,10 +207,10 @@ function Loop() {
       if (s.waypoint && (t.route += dt) > 1.2) { t.route = 0; setWaypoint(s.waypoint); }
     }
 
-    // body: position from physics, lean and squat from the forces on it
-    const b = body.current, lat = clamp(c.yawRate * c.vf * 0.0042, -0.075, 0.075), jolt = c.landed * 0.006;
-    rig.body = b; b.position.set(c.x, c.y - jolt, c.z);
-    b.rotation.set(-c.pitch * -1 - clamp(c.ax * 0.0026, -0.045, 0.04), c.yaw, c.roll + lat, 'YXZ');
+    // body: position from physics, and on its springs from ride.js
+    const b = body.current, q = rig.ride;
+    rig.body = b; b.position.set(c.x, c.y + q.heave, c.z);
+    b.rotation.set(c.pitch + q.pitch, c.yaw, c.roll + q.roll, 'YXZ');
     camPose(camera, cam.current, c, s, dt, state.clock.elapsedTime);
     U.uTime.value = state.clock.elapsedTime;
     const w = WEATHER[s.settings.weather] ?? WEATHER.sun, hs = Math.sin(c.yaw), hc = Math.cos(c.yaw);

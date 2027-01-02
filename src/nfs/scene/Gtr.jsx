@@ -70,7 +70,7 @@ function Gtr({ apiRef, source, car, spec }) {
   useFrame(({ clock }) => {
     const c = rig.car, L = car.lamps, stop = c.braking || c.hand, on = Math.floor(clock.elapsedTime * 3) % 2;
     const steer = wheelTurn(c);
-    hubs.current.forEach((h, i) => { if (h) h.rotation.set(0, i < 2 ? steer : 0, car.at[i][4] ?? 0, 'YXZ'); }); // the lean stays put while the wheel turns inside it
+    hubs.current.forEach((h, i) => { if (h) { h.rotation.set(0, i < 2 ? steer : 0, car.at[i][4] ?? 0, 'YXZ'); h.position.y = car.at[i][1] + (rig.ride?.wheels[i] ?? 0); } }); // the lean stays put while the wheel turns inside it
     wheels.current.forEach((w, i) => { if (w && !(c.hand && i > 1)) w.rotation.x = (c.wheel * 0.34) / car.at[i][3]; });
     const slow = Math.abs(c.vf) < 14 && get().mode === 'driving';
     for (const [side, s] of [['L', 1], ['R', -1]]) {

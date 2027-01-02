@@ -13,7 +13,7 @@ export function readout(car, input, rush) {
   return {
     speed: segments(speed, 3),
     gear: segments(car.gear === 0 ? 'R' : speed < 1 && !input.gas ? 'N' : car.gear, 1)[0],
-    needle: angle(car.rpm), shift: car.gear > 0 && car.gear < 6 && car.rpm > DIAL.red,
+    needle: angle(car.rpm), shift: car.gear > 0 && car.gear < car.spec.gears.length && car.rpm > DIAL.red,
     nitro: car.nitro, bottle: car.boosting ? 'on' : car.nitro < 0.04 ? 'empty' : 'ready',
     run: chain ? Math.max(0, 1 - rush.since / MISS.chain) : 0, // how long there is to chain another near miss
   };

@@ -422,3 +422,30 @@ Songs are streamed, never stored. Audius is only contacted when someone searches
 
 Limits: mostly independent artists, and many well-known songs only as remixes or covers. Playlists belong to other people and can change or go; some songs have strong language.
 
+## 29. Nine different cars
+
+`garage.js` says how each car drives, as differences from `STOCK`, which is the M3. Every new term in `physics.js` is exactly 1 or 0 for it, so the M3 drives as it always has: `test-nfs-cars.mjs` keeps a record of where it ends up, made with the older physics.
+
+| Car | Driven | Gears | What you notice |
+|---|---|---|---|
+| M3 GTR | rear | 6 | The measure for the rest |
+| Corvette | rear | 6, long | Pulls from low down |
+| Skyline | all | 6 | Waits for its turbos, good on dirt |
+| GT-R | all | 6, quick | Quickest start, smallest drift angle |
+| M2 | rear | 8, short | Easy to slide |
+| Challenger | rear | 8 | Latest to stop, loosest tail, leans most |
+| Murciélago | all | 6 | Pulls hardest near the red line; tail steps out on letting go of the gas |
+| F40 | rear | 5, slow | Slowest start, then the turbos arrive; stops soonest |
+| SF90 | all | 8, no gap | No waiting |
+
+- `pull` is not a taste: it is set so that 0 to 100 km/h takes what the Acceleration bar says. Change gears, turbo, band, shift or launch and it has to be found again; the test says so.
+- Weight sets braking, coasting, how fast the steering answers and who wins a collision with traffic.
+- `loose` and `lift` push the tail out in a bend, but stop short of the 0.4 at which a drift holds itself. Only the handbrake starts a drift.
+- Weights are rounded from published figures, which differ between sources by up to 10%.
+- The turbo whistle and the supercharger whine are made in code.
+
+**Springs.** `ride.js` moves each wheel with the ground under it, and the body above them. It is only for the eye: grip does not change over bumps.
+
+**Gamepad.** `gamepad.js`. Sticks and triggers go to the car; every other button sends the key that does the same, so menus need no code of their own. Only pads the browser reports in the "standard" layout. Prompts on screen follow whatever was used last.
+
+**Change Car** in the pause menu borrows the yard of the main menu (`parked` in the store). The car in the city waits where it was and keeps its speed.

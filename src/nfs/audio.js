@@ -91,7 +91,8 @@ export function updateAudio(dt) {
   const gas = on ? rig.input.gas : 0, q = sp / 70;
   const mine = carById[get().showing ?? settings.car];
   if (mine !== car) { car = mine; eng.voice(mine); sheet(mine.sound).then((b) => { if (car === mine) eng.record(b, b && ENGINES[mine.sound]); }); }
-  eng(c.rpm, gas, sp, c.shift > 0, dt);
+  eng(c.rpm, gas, sp, c.shift > 0, dt, c.spool);
+  if (on && lastGas > 0.5 && gas < 0.1 && c.spool > 0.6 && mine.turbo > 0.1) burst(3200, mine.turbo * 0.5, 0.28, 'bandpass'); // the turbos let go of their air
   if (on && lastGas > 0.5 && gas < 0.1 && c.rpm > 0.55) for (let i = 0, at = ctx.currentTime + 0.08; i < 2 + Math.random() * 4; i++) { const v = 0.16 + Math.random() * 0.2; play('pop', v, 1, at) || burst(420 + Math.random() * 500, v, 0.05, 'bandpass', sfx, at); at += 0.05 + Math.random() * 0.13; } // unburnt fuel going off in the exhaust
   lastGas = gas;
   const slip = c.grounded && c.paved ? Math.min(1, Math.max(0, c.slip - 0.16) * 2.6) * Math.min(1, sp / 12) : 0, lock = c.grounded && c.braking && sp > 12 ? 0.22 : 0, t = Math.max(slip, lock);

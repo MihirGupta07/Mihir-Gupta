@@ -1,16 +1,17 @@
-// Everything that can drive the car ends up here: keys, the pads on a phone's screen, and the tilt of the phone
+// Everything that can drive the car ends up here: keys, a gamepad (gamepad.js), the pads on a phone's screen, and the tilt of the phone
 import { rig, get, set, save } from './store';
 import { click } from './audio';
 import { tilt } from './touch';
 
 export const held = new Set(); // keys
 export const pad = { steer: 0, gas: 0, brake: 0, hand: false }; // thumbs, or the tilt
+export const stick = { ...pad }; // a gamepad
 export function apply() {
   const k = (n) => (held.has(n) ? 1 : 0), i = rig.input, gain = 0.5 + get().settings.sensitivity;
-  i.gas = Math.max(k('up'), pad.gas); i.brake = Math.max(k('down'), pad.brake); i.hand = !!k('hand') || pad.hand;
-  i.steer = Math.max(-1, Math.min(1, k('left') - k('right') + pad.steer * gain));
+  i.gas = Math.max(k('up'), pad.gas, stick.gas); i.brake = Math.max(k('down'), pad.brake, stick.brake); i.hand = !!k('hand') || pad.hand || stick.hand;
+  i.steer = Math.max(-1, Math.min(1, k('left') - k('right') + pad.steer * gain + stick.steer));
 }
-export const release = () => { held.clear(); Object.assign(pad, { steer: 0, gas: 0, brake: 0, hand: false }); apply(); rig.input.nitro = false; rig.lookBack = false; };
+export const release = () => { held.clear(); for (const p of [pad, stick]) Object.assign(p, { steer: 0, gas: 0, brake: 0, hand: false }); apply(); rig.input.nitro = false; rig.lookBack = false; };
 export const leave = (mode) => { release(); set({ mode }); save(); click(); };
 
 let end, seen = false, on = false;

@@ -23,12 +23,13 @@ export function makeEngine(ac, noise, to) {
   const beat = osc(null, gain(0.5, gulp.gain), 'sine');
   const body = gain(0, out), deep = osc(null, body, 'triangle'); // the weight underneath: one bank firing
   const gears = gain(0, out), cog = osc(null, gears, 'triangle'), cog2 = osc(null, gain(0.4, gears), 'sine');
+  const blow = gain(0, out), turbine = osc(null, blow, 'sine'); // turbos whistle as they come up, a supercharger whines with the engine
   // the recording: every loop runs all the time at the speed of the engine, kept there by one source so they cannot drift apart, and only the two nearest are heard
   const rec = gain(0, out), tone = filter('lowpass', 3000, 0.5, rec), turn = ac.createConstantSource(); turn.offset.value = 60; turn.start();
   let loops = [], from;
   let pull = 0, cyl = 8, red = 8200, now;
-  /** rpm 0..1, gas 0..1, speed in m/s, cut: between gears */
-  const set = function (rpm, gas, speed, cut, dt = 0.016, t = ac.currentTime) {
+  /** rpm 0..1, gas 0..1, speed in m/s, cut: between gears, spool: how far the turbos are up, 0..1 */
+  const set = function (rpm, gas, speed, cut, dt = 0.016, spool = 0, t = ac.currentTime) {
     const go = (p, v, k = 0.03) => p.setTargetAtTime(v, t, k);
     pull += ((cut ? 0 : gas) - pull) * (1 - Math.exp(-14 * dt));
     const f = (900 + rpm * (red - 900)) / 120 * (1 + (Math.random() - 0.5) * 0.006); // turns a minute to cycles a second
@@ -45,6 +46,7 @@ export function makeEngine(ac, noise, to) {
     });
     go(syn.gain, 1 - 0.85 * real, 0.05); go(body.gain, (0.3 + pull * 0.5) * (1 - 0.7 * real)); go(rec.gain, real * LEVEL * (0.58 + 0.42 * pull)); go(tone.frequency, 700 + rpm * 1800 + pull * (2500 + rpm * 10000), 0.04);
     go(out.gain, (0.12 + rpm * 0.045) * (0.85 + 0.2 * pull) * (cut ? 0.55 : 1), 0.025);
+    const belt = now?.air?.startsWith('Super'); go(turbine.frequency, belt ? 700 + rpm * 3100 : 2600 + spool * 5200, 0.04); go(blow.gain, belt ? (0.1 + 0.9 * pull) * rpm * 0.1 : (now?.turbo ?? 0) * spool ** 2 * 0.16, 0.05);
     go(cog.frequency, 120 + speed * 21, 0.03); go(cog2.frequency, (120 + speed * 21) * 2.01, 0.03); go(gears.gain, Math.min(1, speed / 30) * (0.05 + 0.09 * pull) * (1 - 0.6 * real), 0.05);
   };
   /** Another engine: a car from garage.js */

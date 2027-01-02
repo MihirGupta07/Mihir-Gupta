@@ -221,7 +221,7 @@ function hitCar(v, car) {
     const wx = v.knock > 0 ? v.vx : Math.sin(v.yaw) * v.v, wz = v.knock > 0 ? v.vz : Math.cos(v.yaw) * v.v;
     const close = (wx - car.vx) * nx + (wz - car.vz) * nz;
     if (close > 0) { // share the momentum; the player keeps more of theirs, it is their game
-      const give = 0.85 / Math.sqrt(v.mass), take = Math.min(0.8, 0.35 * Math.sqrt(v.mass));
+      const ours = Math.sqrt(car.spec.heavy), give = (0.85 * ours) / Math.sqrt(v.mass), take = Math.min(0.8, (0.35 * Math.sqrt(v.mass)) / ours);
       if (close > 1.5 || v.knock > 0) { v.vx = wx - nx * close * give; v.vz = wz - nz * close * give; v.knock = 2.8; v.daze = 0; v.spin += ((Math.cos(v.yaw) * b * nx - Math.sin(v.yaw) * b * nz) * -close * 0.09) / v.mass; }
       const kx = car.vx, kz = car.vz;
       bounce(car, nx, nz, 0, ox, oz, 0);

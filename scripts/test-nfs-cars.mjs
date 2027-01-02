@@ -8,6 +8,14 @@ import { CFG, makeCar, stepCar, resetCar } from '../src/nfs/physics.js';
 import { makeEngine } from '../src/nfs/engine.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
+// Where the M3 ends up after ten seconds of driving from each of sixteen places, and how fast. The record is from the physics as it was before the other cars got their own
+const m3Ends = (make, step, all) => Array.from({ length: 16 }, (_, n) => {
+  const r = all[(n * 7) % all.length].samples, p = r[(n * 31) % (r.length - 2)], c = make({ x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) }, carById.m3);
+  for (let i = 0; i < 1200; i++) { const t = i / 120 + n; step(c, { gas: t % 9 < 7 ? 1 : 0, brake: t % 9 > 8 ? 1 : 0, steer: Math.sin(t * 1.9) * (t % 5 < 3.5 ? 0.15 : 1), hand: t % 7 > 6.4, nitro: t % 11 > 9 }, 1 / 120); }
+  return [c.x, c.z, c.vf].map((v) => +v.toFixed(2)).join(' ');
+});
+const M3_ENDS = ['47.21 -557.73 2.77', '-199.36 46.39 0.12', '149.5 190.48 0.1', '-426.53 -39.16 0.37', '-319.5 168.54 5.61', '132.42 356.26 1.13', '497.34 515.25 0.24', '541.65 -158.28 0', '21.19 -551.59 -5.29', '116.62 105.16 3.68', '-131.99 219.99 10.29', '-467.53 -266.89 16.29', '-35.27 -407.12 0.48', '217.42 307.05 0.01', '415.63 30.79 -0.26', '575.14 -14.5 0.13'];
+
 // A wheel as it is drawn. swing: how far the tyre's edge moves sideways in one turn, in mm. out: how much of the tread faces outwards; the rest would not be drawn
 await MeshoptDecoder.ready;
 function wheel(g, file, i) {
@@ -47,14 +55,23 @@ const mid = roads.find((r) => r.name === 'Main Street').samples, spot = mid[mid.
 function run(spec, kmh, script, secs) { const c = makeCar({ x: spot.x, z: spot.z, yaw: 0 }, spec), dt = 1 / 120, log = []; c.paved = true; c.vz = kmh / 3.6; for (let t = 0; t < secs; t += dt) { stepCar(c, { gas: 1, brake: 0, steer: 0, hand: false, nitro: false, ...script(t, c) }, dt); c.x = spot.x; c.z = spot.z; log.push({ v: Math.hypot(c.vx, c.vz) * 3.6, a: Math.atan2(c.vr, c.vf) * DEG, turn: c.yawRate, gear: c.gear, rpm: c.rpm }); } return log; }
 const table = CARS.map((c) => {
   const pull = run(c, 0, () => ({}), 60), top = pull.at(-1).v, to100 = (pull.findIndex((s) => s.v > 100) + 1) / 120;
-  assert.ok(Math.abs(top - CFG.top * 3.6 * c.top) < 1.5, `${c.id}: ${top} km/h`); assert.equal(pull.at(-1).gear, 6, c.id); assert.ok(pull.every((s) => s.rpm <= 1), c.id);
-  const bend = Math.max(...run(c, 120, () => ({ steer: 1 }), 1.5).map((s) => (s.turn * s.v) / 3.6 / 9.81)); // in g
+  assert.ok(Math.abs(top - CFG.top * 3.6 * c.top) < 1.5, `${c.id}: ${top} km/h`); assert.equal(pull.at(-1).gear, c.gears.length, `${c.id} never reaches its last gear`); assert.ok(pull.every((s) => s.rpm <= 1), c.id);
+  const bend = Math.max(...run(c, 180, () => ({ steer: 1 }), 0.8).map((s) => (s.turn * s.v) / 3.6 / 9.81)); // in g, too fast for any car to let its tail out
   const drift = run(c, 120, (t) => ({ steer: 1, hand: t < 0.45 }), 4), [late, last] = [drift[359].a, drift[479].a]; assert.ok(last > 30 && last < 55 && Math.abs(late - last) < 3, `${c.id}: a drift that holds, not ${last}`);
   const out = run(c, 120, (t) => ({ steer: t < 2 ? 1 : 0, hand: t < 0.45 }), 4).at(-1).a; assert.ok(Math.abs(out) < 5, `${c.id}: and ends`);
   return { id: c.id, top, to100, bend };
 });
 for (const [k, of] of [['top', 'top'], ['grip', 'bend']]) { const a = [...CARS].sort((p, q) => p[k] - q[k]), by = Object.fromEntries(table.map((t) => [t.id, t[of]])); for (let i = 1; i < a.length; i++) assert.ok(by[a[i].id] >= by[a[i - 1].id] - 0.02, `the ${k} bar must not lie about ${a[i].id}`); }
-{ const a = [...CARS].sort((p, q) => q.accel - p.accel), by = Object.fromEntries(table.map((t) => [t.id, t.to100])); assert.ok(by[a[0].id] < by[a.at(-1).id] - 0.3, 'the quickest is quicker'); }
+for (const t of table) assert.ok(Math.abs(t.to100 * carById[t.id].accel - table[0].to100) < 0.06, `${t.id}: 0 to 100 in ${t.to100.toFixed(2)} s is not what its bar says. Set pull`);
+
+// each has its own way of going
+const grass = (c) => { const k = makeCar({ x: spot.x, z: spot.z, yaw: 0 }, c); for (let i = 0; i < 1500; i++) { k.paved = false; stepCar(k, { gas: 1, brake: 0, steer: 0, hand: false, nitro: false }, 1 / 120); k.x = spot.x; k.z = spot.z; } return k.vf * 3.6; };
+const ways = Object.fromEntries(CARS.map((c) => [c.id, { start: run(c, 0, () => ({}), 5).findIndex((q) => q.v > 50) / 120, stop: run(c, 100, () => ({ gas: 0, brake: 1 }), 4).findIndex((q) => q.v < 1) / 120, tail: Math.max(...run(c, 60, () => ({ steer: 1 }), 2).map((q) => q.a)), lift: Math.max(...run(c, 150, () => ({ steer: 1, gas: 0 }), 1.5).map((q) => q.a)), slide: run(c, 120, (t) => ({ steer: 1, hand: t < 0.45 }), 4).at(-1).a, grass: grass(c) }]));
+const best = (k, way) => Object.keys(ways).sort((a, b) => (ways[a][k] - ways[b][k]) * way)[0];
+assert.equal(best('start', 1), 'gtr'); assert.equal(best('start', -1), 'f40', 'its turbos are not up yet'); assert.equal(best('stop', -1), 'hellcat'); assert.equal(best('stop', 1), 'f40'); assert.equal(best('tail', -1), 'hellcat'); assert.equal(best('slide', -1), 'hellcat');
+for (const c of CARS) { const w = ways[c.id], m = ways.m3; assert.ok(w.tail < 30, `${c.id}: ${w.tail} degrees on the gas alone is a drift nobody asked for`); assert.equal(w.grass > m.grass + 5, c.drive === 'all', `${c.id} on grass`); if (c.mid && c.id !== 'sf90') assert.ok(w.lift > m.lift + 3, `${c.id}: the tail should step out on letting go of the gas`);
+  const calm = run(c, 90, (t) => ({ steer: t < 1.5 ? 1 : 0 }), 4).at(-1).a; assert.ok(Math.abs(calm) < 2, `${c.id} does not straighten up`); }
+assert.deepEqual(m3Ends(makeCar, stepCar, roads), M3_ENDS, 'the M3 drives differently');
 const kept = makeCar(spot, carById.f40); resetCar(kept); assert.equal(kept.spec, carById.f40, 'put back on the road, it is still the same car');
 
 // the engines: the loudest note must be the one its cylinders make

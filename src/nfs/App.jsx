@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { rig, get, set, useGame, save, openPlace, goBack, openScreen, setSetting } from './store';
 import { held, apply, release, leave } from './controls';
+import { startGamepad } from './gamepad';
 import { isTouch, canFill } from './touch';
 import { startAudio, click, confirm } from './audio';
 import { nextStation, skip } from './tunes';
@@ -94,7 +95,7 @@ function useFullScreen() {
 export default function App() {
   const mode = useGame((s) => s.mode), perf = useGame((s) => s.settings.perf), turning = useGame((s) => s.turning), card = useGame((s) => s.card), back = useGame((s) => s.back), screen = useGame((s) => s.screen), calm = useGame((s) => s.settings.reduced);
   const [fonts, setFonts] = useState(false), [broken, setBroken] = useState(!hasWebGL);
-  useControls(); useFullScreen();
+  useControls(); useFullScreen(); useEffect(startGamepad, []);
   useEffect(() => { // signs are painted onto canvases, so the faces and the photographs on the billboards have to be ready first
     const go = () => setFonts(true);
     Promise.race([Promise.all([document.fonts.load('900 40px "Hanken Grotesk"'), document.fonts.load('40px "Rockport HUD"'), new Promise((r) => { const i = new Image(); i.onload = () => { rig.ads = i; r(); }; i.onerror = r; i.src = '/nfs-ads.webp'; })]), new Promise((r) => setTimeout(r, 2500))]).then(go, go);
