@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gothic, splash, TAG } from '../src/nfs/ui/lettering.js';
 
-const src = ['Menus', 'Dossiers', 'WorldMap'].map((f) => readFileSync(new URL(`../src/nfs/ui/${f}.jsx`, import.meta.url), 'utf8')).join('\n');
+const src = ['Menus', 'Dossiers', 'WorldMap', 'Radio'].map((f) => readFileSync(new URL(`../src/nfs/ui/${f}.jsx`, import.meta.url), 'utf8')).join('\n');
 const pages = [...src.match(/const PAGE = \{([^}]+)\}/)[1].matchAll(/(\w+): '([^']+)'/g)], views = [...src.match(/const VIEWS = \{([^}]+)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1]);
 assert.deepEqual(pages.map((m) => m[1]).sort(), views.sort(), 'a page has no heading');
 const names = [...pages.map((m) => m[2]), ...[...src.matchAll(/<Dock title="([^"]+)"|<Gothic>([^<{]+)</g)].map((m) => m[1] ?? m[2])];

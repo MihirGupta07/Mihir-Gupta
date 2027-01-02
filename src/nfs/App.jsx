@@ -3,6 +3,7 @@ import { rig, get, set, useGame, save, openPlace, goBack, openScreen, setSetting
 import { held, apply, release, leave } from './controls';
 import { isTouch, canFill } from './touch';
 import { startAudio, click, confirm } from './audio';
+import { nextStation, skip } from './tunes';
 import Hud from './ui/Hud';
 import Perf from './ui/Perf';
 import { MainMenu, PauseMenu, Card, begin } from './ui/Menus';
@@ -41,7 +42,8 @@ function useControls() {
         else if (e.code === 'KeyR') rig.wantReset = true;
         else if (e.code === 'KeyF') setSetting('perf', !get().settings.perf);
         else if (e.code === 'KeyB') rig.lookBack = true;
-        else if (e.code === 'KeyN') setSetting('station', (get().settings.station + 1) % 4);
+        else if (e.code === 'KeyN') setSetting('station', nextStation(get().settings.station));
+        else if (e.code === 'KeyT') skip();
         return;
       }
       if (screen === 'title') { if (e.code !== 'Tab' && !document.activeElement?.href) { e.preventDefault(); begin(); } return; } // any key
@@ -55,7 +57,7 @@ function useControls() {
       else if (/^Arrow/.test(e.code)) { // walk the open menu: a row goes sideways too, and stops at its ends
         const row = document.querySelector('[data-menu=row]'), back = e.code === 'ArrowUp' || e.code === 'ArrowLeft';
         if (!row && /Left|Right/.test(e.code)) return;
-        const items = [...document.querySelectorAll('[data-menu] button, [data-menu] a, [data-menu] [role=spinbutton]')], at = items.indexOf(document.activeElement);
+        const items = [...document.querySelectorAll('[data-menu] button, [data-menu] a, [data-menu] input, [data-menu] [role=spinbutton]')], at = items.indexOf(document.activeElement);
         if (!items.length) return;
         e.preventDefault();
         if (row && at < 0) row.querySelector('.on').focus(); else items[row ? Math.max(0, Math.min(items.length - 1, at + (back ? -1 : 1))) : (at + (back ? -1 : 1) + items.length) % items.length].focus();

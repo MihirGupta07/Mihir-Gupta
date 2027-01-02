@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { roads, placeById, DISTRICTS, PLACES } from '../city';
 import { rig, get, set, useGame, save, listed, openDossier, openPlace, setSetting } from '../store';
 import { STATIONS } from '../audio';
+import { nextStation } from '../tunes';
 import { roadName } from '../physics';
 import { DIAL, angle, readout } from '../readout';
 import { release } from '../controls';
@@ -112,17 +113,19 @@ function Radar() {
 
 // ---------- messages ----------
 const shown = {}; // what has had its time on screen, so coming back from a menu does not repeat it
-function Flash({ name, value, ms, children }) { // give it a key of value
+function Flash({ name, value, ms, rest = null, children }) { // give it a key of value. rest: what stays
   const [on, setOn] = useState(shown[name] !== value);
   useEffect(() => { if (!on) return; const id = setTimeout(() => { shown[name] = value; setOn(false); }, ms); return () => clearTimeout(id); }, [on, name, value, ms]);
-  return on ? children : null;
+  return on ? children : rest;
 }
 
 function Radio() {
-  const station = useGame((s) => s.settings.station), st = STATIONS[station];
+  const station = useGame((s) => s.settings.station), song = useGame((s) => s.song), tuning = useGame((s) => s.tuning), st = STATIONS[station], id = `${station} ${song?.id ?? tuning}`;
+  const [top, low] = !st ? ['Radio off', 'Engine only'] : song ? [song.title, song.by] : [st.name, tuning === 'on' ? 'Tuning in...' : tuning ? 'No signal' : st.track];
+  const badge = <i>{st ? 'FM' : 'OFF'}</i>, change = isTouch ? () => setSetting('station', nextStation(station)) : undefined; // on a phone the badge stays, to be tapped
   return (
-    <Flash key={station} name="radio" value={station} ms={6000}>
-      <div className="trax" onClick={isTouch ? () => setSetting('station', (station + 1) % 4) : undefined}><i>{st ? 'FM' : 'OFF'}</i><div><p><b>{st ? st.name : 'Radio off'}</b><span>{st ? st.track : 'Engine only'}</span><span>{isTouch ? 'Tap' : 'N'} to change</span></p><em>RADIO</em></div></div>
+    <Flash key={id} name="radio" value={id} ms={6000} rest={isTouch && <div className="trax" onClick={change}>{badge}</div>}>
+      <div className="trax" onClick={change}>{badge}<div><p><b>{top}</b><span>{low}</span><span>{song && st && `${st.name} · `}{isTouch ? 'Tap' : 'N'} to change</span></p><em>RADIO</em></div></div>
     </Flash>
   );
 }

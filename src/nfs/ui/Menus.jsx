@@ -6,6 +6,8 @@ import { click, confirm, startAudio, STATIONS } from '../audio';
 import { Gothic, Blot, Smear, Tag, Logo, Icon } from './Ink';
 import { Steering } from './Touch';
 import Cars from './Cars';
+import Radio from './Radio';
+import { DIAL } from '../tunes';
 import { startTilt } from '../controls';
 import { isTouch, canFill, installed, gameX, gameSpan } from '../touch';
 
@@ -63,6 +65,7 @@ export function MainMenu({ canDrive, why }) {
   if (screen === 'title') return <Title />;
   if (screen === 'steering') return <Steering />;
   if (screen === 'cars' || screen === 'showcase') return <Cars />;
+  if (screen === 'radio') return <Radio />;
   if (screen) return <Options />;
   const where = () => { const d = DISTRICTS[districtAt(rig.road.x, rig.road.z)]; return d ? d.name : 'Rockport'; };
   return (
@@ -74,7 +77,7 @@ export function MainMenu({ canDrive, why }) {
         canDrive && ['Free Roam', 'roam', () => cut({ lines: ['Day one...', '...entering Rockport'] }, () => drive(true))],
         canDrive && ['Select Car', 'cars', () => openScreen('cars')],
         ['Driver Profile', 'profile', () => openDossier('profile')], ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Career', 'career', () => openDossier('career')],
-        ['Rap Sheet', 'rapsheet', () => openDossier('rapsheet')], ['Résumé', 'resume', () => openDossier('resume')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')],
+        ['Rap Sheet', 'rapsheet', () => openDossier('rapsheet')], ['Résumé', 'resume', () => openDossier('resume')], ['Contact', 'contact', () => openDossier('contact')], ['Radio', 'radio', () => openScreen('radio')], ['Options', 'settings', () => openScreen('settings')],
       ]} />
       <Plate name={canDrive && hasSave ? `Mihir   ${seen} of ${listed.length} found` : 'Mihir'} hints={[['Q', 'Regular Site', '/?classic'], ['Enter', 'Accept', accept]]} />
     </main>
@@ -83,25 +86,26 @@ export function MainMenu({ canDrive, why }) {
 
 export function PauseMenu() {
   const screen = useGame((s) => s.screen);
+  if (screen === 'radio') return <Radio />;
   if (screen) return <Options />;
   const resume = () => set({ mode: 'driving' });
   return (
     <div className="front paused" role="dialog" aria-label="Paused">
       <Dock title="pause menu" items={[
         ['Resume', 'resumeplay', resume], ['World Map', 'map', () => turn(() => set({ mode: 'map', mapFrom: 'paused' }))], isTouch && ['Reset the Car', 'reset', () => { rig.wantReset = true; resume(); }], ['Driver Profile', 'profile', () => openDossier('profile')],
-        ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')], ['Quit to Main Menu', 'exit', toMenu],
+        ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Contact', 'contact', () => openDossier('contact')], ['Radio', 'radio', () => openScreen('radio')], ['Options', 'settings', () => openScreen('settings')], ['Quit to Main Menu', 'exit', toMenu],
       ]} />
       <Plate name="Mihir" hints={[['Esc', 'Resume', () => { click(); resume(); }], ['Enter', 'Accept', accept]]} />
     </div>
   );
 }
 
-const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['F', 'Performance panel'], ['Esc', 'Pause']];
+const CONTROLS = [['W / ↑', 'Accelerate'], ['S / ↓', 'Brake, reverse'], ['A D / ← →', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Nitrous'], ['E', 'Pull in at a location'], ['Tab', 'World map'], ['M', 'Toggle minimap'], ['C', 'Change camera'], ['B', 'Look back'], ['R', 'Reset the car'], ['N', 'Next radio station'], ['T', 'Next song'], ['F', 'Performance panel'], ['Esc', 'Pause']];
 const THUMBS = [['Left thumb', 'Steer, with the slider'], ['Turn the phone', 'Steer, with tilt'], ['Gas', 'Accelerate'], ['Brake', 'Brake, reverse'], ['Drift', 'Handbrake'], ['Nitro', 'Nitrous, and gas'], ['Small map', 'World map'], ['Name bar', 'Pull in at a location'], ['Radio', 'Next radio station']];
 const LEVELS = Array.from({ length: 11 }, (_, i) => [i / 10, `${i * 10}%`]), ONOFF = [[false, 'Off'], [true, 'On']];
 const ROWS = [
   ...(isTouch ? [['steering', 'Steering', [['slider', 'Thumb slider'], ['tilt', 'Tilt the phone']]]] : []),
-  ['sfx', 'Engine and Effects', LEVELS], ['city', 'City Sounds', LEVELS], ['music', 'Radio Volume', LEVELS], ['station', 'Station', [...STATIONS.map((s, i) => [i, s.name]), [3, 'Off']]],
+  ['sfx', 'Engine and Effects', LEVELS], ['city', 'City Sounds', LEVELS], ['music', 'Radio Volume', LEVELS], ['station', 'Station', DIAL.map((i) => [i, STATIONS[i]?.name ?? 'Off'])],
   ['quality', 'Graphics', [['low', 'Low'], ['high', 'High']]], ['blur', 'Motion Blur', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]], ['weather', 'Weather', Object.entries(WEATHER).map(([k, w]) => [k, w.name])],
   ['life', 'People and Trains', ONOFF], ...(isTouch ? [['sensitivity', 'Steering Sensitivity', LEVELS]] : [['mouse', 'Mouse Camera', ONOFF], ['sensitivity', 'Mouse Sensitivity', LEVELS]]), ['reduced', 'Reduced Motion', ONOFF], ['perf', 'Performance Panel', ONOFF],
 ];

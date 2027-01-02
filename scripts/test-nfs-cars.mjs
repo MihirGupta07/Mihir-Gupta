@@ -1,6 +1,7 @@
 // The cars to choose from: their files, the bars on the menu, and how each one drives. Run: node scripts/test-nfs-cars.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { ENGINES, EFFECTS } from '../src/nfs/sounds.js';
+import { readFileSync, statSync } from 'node:fs';
 import { roads } from '../src/nfs/city.js';
 import { CARS, CLASSES, carById, bars, step } from '../src/nfs/garage.js';
 import { CFG, makeCar, stepCar, resetCar } from '../src/nfs/physics.js';
@@ -57,7 +58,30 @@ for (const [k, of] of [['top', 'top'], ['grip', 'bend']]) { const a = [...CARS].
 const kept = makeCar(spot, carById.f40); resetCar(kept); assert.equal(kept.spec, carById.f40, 'put back on the road, it is still the same car');
 
 // the engines: the loudest note must be the one its cylinders make
-const heard = {}; const param = () => ({ value: 0, setTargetAtTime() {} }), node = () => new Proxy({}, { get: (o, k) => (o[k] ??= /^(gain|frequency|Q|detune)$/.test(k) ? param() : k === 'setPeriodicWave' ? (w) => { o.wave = w; } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
-const waves = []; const ac = { currentTime: 0, createPeriodicWave: (re, im) => { const w = re.map((r, i) => Math.hypot(r, im[i])); waves.push(w); return w; } }; for (const k of ['Gain', 'BiquadFilter', 'Oscillator', 'WaveShaper', 'BufferSource']) ac[`create${k}`] = node;
+const heard = {}; const param = () => ({ value: 0, setTargetAtTime(v) { this.to = v; } }), node = () => new Proxy({}, { get: (o, k) => (o[k] ??= /^(gain|frequency|Q|detune|offset|playbackRate)$/.test(k) ? param() : k === 'setPeriodicWave' ? (w) => { o.wave = w; } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+const waves = [], made = {}; const ac = { currentTime: 0, createPeriodicWave: (re, im) => { const w = re.map((r, i) => Math.hypot(r, im[i])); waves.push(w); return w; } }; for (const k of ['Gain', 'BiquadFilter', 'Oscillator', 'WaveShaper', 'BufferSource', 'ConstantSource']) ac[`create${k}`] = () => { const n = node(); (made[k] ??= []).push(n); return n; };
 const eng = makeEngine(ac, null, {}), stock = waves.slice(0, 2); for (const c of CARS) { waves.length = 0; eng.voice(c); eng(0.5, 1, 30, false); const w = waves[0]; heard[c.id] = w.indexOf(Math.max(...w)); assert.equal(heard[c.id], c.cyl, c.id); if (c.id === 'm3') for (const i of [0, 1]) assert.ok(waves[i].every((v, k) => Math.abs(v - stock[i][k]) < 1e-5), 'the M3 sounds as it did'); }
 console.log(table.map((t) => `${t.id.padEnd(11)} ${t.top.toFixed(0)} km/h, 0-100 in ${t.to100.toFixed(1)} s, ${t.bend.toFixed(2)} g, ${carById[t.id].cyl} cylinders`).join('\n'));
+
+// ---------- the recordings ----------
+// The sheets are 112 kbit/s throughout, so their size says how long they are
+const long = (name) => (statSync(new URL(`../public/nfs/sound/${name}.mp3`, import.meta.url)).size * 8) / 112000;
+for (const [name, rows] of Object.entries(ENGINES)) {
+  const users = CARS.filter((c) => c.sound === name), turn = 1e-2; assert.ok(users.length, `${name}: no car sounds like it`);
+  rows.forEach(([hz, at, len], i) => {
+    assert.ok(Math.abs(hz * len - Math.round(hz * len)) < turn, `${name} ${hz}: the loop does not hold whole firings, so it would slip out of step`);
+    assert.ok(!i || (hz > rows[i - 1][0] * 1.02 && at > rows[i - 1][1] + rows[i - 1][2]), `${name} ${hz}: out of order`); assert.ok(at + len < long(name), `${name} ${hz}: past the end of the sheet`);
+  });
+  for (const c of users) assert.ok((c.red / 120) * c.cyl < rows.at(-1)[0] * 1.45, `${c.id}: its red line is far above anything recorded`);
+}
+for (const c of CARS) assert.ok(ENGINES[c.sound], `${c.id}: no recording`);
+for (const [name, all] of Object.entries(EFFECTS)) for (const [at, len] of all) assert.ok(at + len < long('fx'), `${name}: past the end of the sheet`);
+console.log(`${Object.keys(ENGINES).length} engines recorded, at ${Object.values(ENGINES).map((r) => r.length).join(', ')} speeds`);
+{ // at any speed no more than two loops are heard, the nearest ones, and they run at the speed of the engine
+  const car = carById.hellcat, rows = ENGINES[car.sound], e = makeEngine(ac, null, {}); e.voice(car); made.Gain.length = 0; e.record({}, rows);
+  for (let rpm = 0; rpm <= 1; rpm += 0.05) {
+    e(rpm, 1, 30, false); const fire = ((900 + rpm * (car.red - 900)) / 120) * car.cyl, on = rows.map((_, i) => made.Gain[i * 2].gain.to ?? 0), loud = on.flatMap((v, i) => (v > 0.01 ? [i] : []));
+    assert.ok(loud.length && loud.length <= 2 && loud.at(-1) - loud[0] < 2, `${fire.toFixed(0)}: ${loud.length} loops at once`); assert.ok(rows[loud[0]][0] < fire * 1.1 && rows[loud.at(-1)][0] > fire / 1.35, `${fire.toFixed(0)}: the wrong loops`);
+    assert.ok(Math.abs(made.ConstantSource.at(-1).offset.to / fire - 1) < 0.01); rows.forEach(([hz], i) => assert.equal(made.Gain[i * 2 + 1].gain.value, 1 / hz));
+  }
+}

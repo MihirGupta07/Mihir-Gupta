@@ -398,3 +398,27 @@ Check: `node scripts/test-nfs-cars.mjs`.
 `stones()` in `scene/shading.js` makes one small picture of crushed stone, with the slope of every stone. Roads (`worn`) lay it down at two sizes and two angles so that the repeat does not show, and the sun catches it. Far off it averages out by itself.
 
 Tyre smoke thins out towards the ground by its real height, so it has no straight edge, and the yard's smoke goes when you leave the menus.
+
+## 27. Recorded sound
+
+`public/nfs/sound/*.mp3`: four engines and one sheet of effects, 850 kB in all; a player fetches the effects and the engine of the car in front of them (340 to 380 kB), after the first tap, so nothing waits for it. All CC0: `LICENSE.txt` there says whose. Where things are in them: `src/nfs/sounds.js`.
+
+Each engine was cut from a real pull through the revs. Its firing was followed through the recording, the sound laid out evenly by engine turn instead of by time, and one steady loop cut at each of 9 to 12 speeds. Every loop holds whole engine cycles. In `engine.js` they all run at once, driven by one source, so they stay in step; only the two nearest the engine's speed are heard. `sound` in `garage.js` says which a car has:
+
+| Recording | Cars | Recorded from |
+|---|---|---|
+| `six` | Skyline, GT-R, M2 | Toyota Supra on a dyno |
+| `muscle` | Corvette, Challenger | Corvette idle, Maserati V8 low down, 1700 hp V8 on a dyno |
+| `euro` | M3 GTR | Maserati V8 low down, the same 1700 hp V8 above |
+| `exotic` | Murciélago, F40, SF90 | Maserati V8 low down, a V10 supercar above |
+
+The synthesised engine is still there: alone until the recording has loaded, under about 70 firings a second for the sixes, whose recording starts higher, and faintly underneath otherwise. Lifting off is the same loops, quieter and duller: there is no recording of it.
+
+## 28. Radio
+
+`src/nfs/tunes.js` plays from [Audius](https://docs.audius.org/api), which needs no key. Four stations are public playlists there (`lists` in `NET`): change an id to change a station. My Station is what a visitor has picked by searching; it is kept in their browser. Station 3 is still Off, so older saves keep their choice.
+
+Songs are streamed, never stored. Audius is only contacted when someone searches or turns to one of its stations. The artist is always named, with a link. If a song fails the next is tried, and after four the display says No signal. The first song takes 4 to 6 seconds, with static meanwhile.
+
+Limits: mostly independent artists, and many well-known songs only as remixes or covers. Playlists belong to other people and can change or go; some songs have strong language.
+

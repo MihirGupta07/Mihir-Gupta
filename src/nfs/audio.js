@@ -1,10 +1,12 @@
-// All sound is synthesised here: engine, tyres, wind, city, UI and an original radio. No samples, no licensed music.
+// All sound is made here. Engines, tyres, crashes and exhaust are recordings (sounds.js), with synthesised ones until they have loaded; wind, city, UI and the first three radio stations are synthesised. The other stations: tunes.js.
 import { rig, get } from './store';
 import { soundscape, train } from './life';
 import { FLEET } from './scene/vehicles';
 import { WEATHER } from './weather';
 import { makeEngine } from './engine';
 import { carById } from './garage';
+import { ENGINES, EFFECTS } from './sounds';
+import { NET, plug, tune, wake } from './tunes';
 
 export const STATIONS = [
   { name: 'Overpass 88.1', track: 'Breakbeat', bpm: 132, root: 41.2, // E1
@@ -13,9 +15,10 @@ export const STATIONS = [
     kick: 'x.....x.x.....x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', bass: [0, 0, null, 0, 0, null, 3, 0, null, 0, 0, null, 6, 5, 3, null], prog: [0, 0, 0, -4], stab: 'x...............', drive: 40 },
   { name: 'Late Shift', track: 'Downtempo', bpm: 88, root: 43.7, // F1
     kick: 'x......x..x.....', snare: '....x.......x..x', hat: '..x...x...x...x.', bass: [0, null, null, null, null, null, 0, null, 7, null, null, 5, null, null, 3, null], prog: [0, -4, -2, 3], stab: 'x.........x.....', drive: 3 },
-];
+  null, ...NET,
+]; // null: off
 
-let ctx, out, sfx, amb, spots, around, music, wet, noise, eng, loops, voices, timer, step = 0, nextAt = 0, lastGear = 1, lastHit = 0, lastGas = 0, sirenAt = 40, lookAt = 0, hoots = 0;
+let beds, car, hits, tuned = 0, ctx, out, sfx, amb, spots, around, music, wet, noise, eng, loops, voices, timer, step = 0, nextAt = 0, lastGear = 1, lastHit = 0, lastGas = 0, sirenAt = 40, lookAt = 0, hoots = 0;
 const ramp = (p, v, t = 0.05) => p.setTargetAtTime(v, ctx.currentTime, t);
 const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
 const filter = (type, f, q, to) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
@@ -27,6 +30,17 @@ function noiseLoop(type, f, q, to = sfx) {
   return { g: g.gain, f: fl.frequency };
 }
 
+// The recordings. A sheet is fetched once; without it the synthesised sounds carry on
+const sheets = {};
+const sheet = (name) => (sheets[name] ??= fetch(`/nfs/sound/${name}.mp3?v=1`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((b) => ctx.decodeAudioData(b)).catch(() => null));
+function bed([[at, len]]) { const g = gain(0, sfx), s = ctx.createBufferSource(); s.buffer = hits; s.loop = true; s.loopStart = at; s.loopEnd = at + len; s.connect(g); s.start(0, at); return { g: g.gain, f: s.playbackRate }; }
+/** One of the recorded effects, never quite the same twice. False if there is no recording */
+function play(name, vol, rate = 1, at = ctx.currentTime) {
+  if (!hits) return false;
+  const all = EFFECTS[name], [from, len] = all[Math.floor(Math.random() * all.length)], s = ctx.createBufferSource(); s.buffer = hits; s.playbackRate.value = rate * (0.92 + Math.random() * 0.16);
+  s.connect(gain(vol, sfx)); s.start(at, Math.max(0, from - 0.005), len + 0.02); return true;
+}
+
 // A point in the world that sounds go into. ref: metres at which it is at full strength
 function place(ref, roll, to = amb) {
   const p = new PannerNode(ctx, { distanceModel: 'inverse', refDistance: ref, rolloffFactor: roll }); p.connect(to);
@@ -34,7 +48,7 @@ function place(ref, roll, to = amb) {
 }
 
 export function startAudio() { // must be called from a click or key press
-  if (ctx) return ctx.resume();
+  if (ctx) { wake(); return ctx.resume(); }
   try { ctx = new AudioContext(); } catch { return; }
   const comp = ctx.createDynamicsCompressor(); comp.connect(ctx.destination);
   out = gain(0.8, comp); sfx = gain(0, out); amb = gain(0, out); music = gain(0, out);
@@ -45,8 +59,10 @@ export function startAudio() { // must be called from a click or key press
   const conv = ctx.createConvolver(); conv.buffer = ir; conv.connect(out);
   const send = gain(0, conv); sfx.connect(send); amb.connect(send); wet = send.gain;
 
+  plug(ctx, music);
   eng = makeEngine(ctx, noise, sfx);
-  loops = { tyre: noiseLoop('bandpass', 1300, 5), wind: noiseLoop('lowpass', 500, 0.3), buffet: noiseLoop('bandpass', 1300, 0.6), roar: noiseLoop('lowpass', 190, 0.8), nitro: noiseLoop('highpass', 1800, 0.5), city: noiseLoop('lowpass', 170, 0.4, amb), breeze: noiseLoop('bandpass', 420, 0.5, amb), rain: noiseLoop('highpass', 2600, 0.3, amb), tube: noiseLoop('bandpass', 92, 2.5, amb), dirt: noiseLoop('lowpass', 260, 0.7) };
+  sheet('fx').then((b) => { if (b) { hits = b; beds = { squeal: bed(EFFECTS.squeal), gravel: bed(EFFECTS.gravel) }; } });
+  loops = { tyre: noiseLoop('bandpass', 1300, 5), wind: noiseLoop('lowpass', 500, 0.3), buffet: noiseLoop('bandpass', 1300, 0.6), roar: noiseLoop('lowpass', 190, 0.8), nitro: noiseLoop('highpass', 1800, 0.5), city: noiseLoop('lowpass', 170, 0.4, amb), breeze: noiseLoop('bandpass', 420, 0.5, amb), static: noiseLoop('bandpass', 2300, 0.4, music), rain: noiseLoop('highpass', 2600, 0.3, amb), tube: noiseLoop('bandpass', 92, 2.5, amb), dirt: noiseLoop('lowpass', 260, 0.7) };
   const sq = gain(0, sfx), so = osc('triangle', 760, sq); so.start(); loops.squeal = { g: sq.gain, f: so.frequency };
   // ---------- things that sound from where they are ----------
   const hum = (f, type, cut, v, to) => osc(type, f, filter('lowpass', cut, 0.5, gain(v, to))).start();
@@ -66,19 +82,23 @@ export function startAudio() { // must be called from a click or key press
 
 export function updateAudio(dt) {
   if (!ctx || ctx.state !== 'running') return;
-  const { mode, settings } = get(), c = rig.car, on = mode === 'driving', sp = Math.hypot(c.vx, c.vz);
+  const { mode, settings, screen } = get(), c = rig.car, on = mode === 'driving', sp = Math.hypot(c.vx, c.vz);
   ramp(sfx.gain, settings.sfx * (on ? 1 : mode === 'menu' ? 0.35 : 0.08), 0.12);
-  ramp(music.gain, settings.music * (mode === 'driving' || mode === 'menu' ? 0.5 : 0.22), 0.2);
+  ramp(music.gain, settings.music * (mode === 'driving' || mode === 'menu' || screen === 'radio' ? 0.5 : 0.22), 0.2);
+  if (settings.station !== tuned) { tuned = settings.station; tune(STATIONS[tuned]); }
+  ramp(loops.static.g, get().tuning === 'on' ? 0.05 * (0.7 + 0.3 * Math.sin(ctx.currentTime * 7) * Math.sin(ctx.currentTime * 2.3)) : 0, 0.06); // a few seconds pass before a station comes in
   ramp(wet, rig.tunnel ? 0.55 : 0, 0.15);
   const gas = on ? rig.input.gas : 0, q = sp / 70;
-  eng.voice(carById[get().showing ?? settings.car]); eng(c.rpm, gas, sp, c.shift > 0, dt);
-  if (on && lastGas > 0.5 && gas < 0.1 && c.rpm > 0.55) for (let i = 0, at = ctx.currentTime + 0.08; i < 2 + Math.random() * 4; i++) { burst(420 + Math.random() * 500, 0.16 + Math.random() * 0.2, 0.05, 'bandpass', sfx, at); at += 0.05 + Math.random() * 0.13; } // unburnt fuel going off in the exhaust
+  const mine = carById[get().showing ?? settings.car];
+  if (mine !== car) { car = mine; eng.voice(mine); sheet(mine.sound).then((b) => { if (car === mine) eng.record(b, b && ENGINES[mine.sound]); }); }
+  eng(c.rpm, gas, sp, c.shift > 0, dt);
+  if (on && lastGas > 0.5 && gas < 0.1 && c.rpm > 0.55) for (let i = 0, at = ctx.currentTime + 0.08; i < 2 + Math.random() * 4; i++) { const v = 0.16 + Math.random() * 0.2; play('pop', v, 1, at) || burst(420 + Math.random() * 500, v, 0.05, 'bandpass', sfx, at); at += 0.05 + Math.random() * 0.13; } // unburnt fuel going off in the exhaust
   lastGas = gas;
   const slip = c.grounded && c.paved ? Math.min(1, Math.max(0, c.slip - 0.16) * 2.6) * Math.min(1, sp / 12) : 0, lock = c.grounded && c.braking && sp > 12 ? 0.22 : 0, t = Math.max(slip, lock);
-  ramp(loops.tyre.g, t * 0.34); ramp(loops.squeal.g, t * 0.05); loops.squeal.f.setTargetAtTime(640 + sp * 7 + Math.random() * 40, ctx.currentTime, 0.04);
+  ramp(loops.tyre.g, t * (beds ? 0.06 : 0.34)); ramp(loops.squeal.g, beds ? 0 : t * 0.05); if (beds) { ramp(beds.squeal.g, t * 0.5); ramp(beds.squeal.f, 0.84 + Math.min(1, sp / 60) * 0.3 + t * 0.06, 0.08); } loops.squeal.f.setTargetAtTime(640 + sp * 7 + Math.random() * 40, ctx.currentTime, 0.04);
   ramp(loops.wind.g, q ** 2 * 0.5); ramp(loops.wind.f, 300 + sp * 14); ramp(loops.buffet.g, q ** 3 * 0.2 * (0.75 + 0.25 * Math.sin(ctx.currentTime * 9) * Math.sin(ctx.currentTime * 5.3)), 0.08); ramp(loops.buffet.f, 700 + sp * 16);
   ramp(loops.roar.g, c.grounded && c.paved ? Math.min(1, sp / 50) * 0.4 : 0); ramp(loops.roar.f, 120 + sp * 3.2); ramp(loops.nitro.g, c.boosting ? 0.17 : 0, 0.07);
-  ramp(loops.dirt.g, c.grounded && !c.paved ? Math.min(1, sp / 18) * 0.5 : 0);
+  const dirt = c.grounded && !c.paved ? Math.min(1, sp / 18) : 0; ramp(loops.dirt.g, dirt * (beds ? 0.25 : 0.5)); if (beds) { ramp(beds.gravel.g, dirt * 0.5); ramp(beds.gravel.f, 0.7 + Math.min(1, sp / 40) * 0.7, 0.1); }
   if (c.gear > lastGear && lastGear > 0 && on) { burst(2400, 0.09, 0.1, 'bandpass'); if (c.rpm > 0.6) burst(380, 0.34, 0.09, 'bandpass'); }
   lastGear = c.gear;
   if (c.hit > 2.5 && c.hit > lastHit + 1.5) crash(Math.min(1, c.hit / 22));
@@ -134,7 +154,7 @@ export function whoosh(size, side, sp) {
   g.gain.setValueAtTime(0.0008, t); g.gain.exponentialRampToValueAtTime(Math.min(0.9, size * (sp / 60) ** 1.3 * 0.75), t + len * 0.3); g.gain.exponentialRampToValueAtTime(0.0008, t + len); s.start(t, Math.random()); s.stop(t + len); s.onended = () => pan.disconnect();
 }
 export function missed(chain) { const u = ui(); if (u) { const f = 440 * 2 ** (Math.min(chain - 1, 7) / 12); tone('triangle', f * 1.5, f * 1.5, 0.14, 0.12, u); tone('triangle', f * 2, f * 2, 0.14, 0.3, u, ctx.currentTime + 0.07); } }
-const crash = (k) => { burst(700, 0.55 * k, 0.28, 'lowpass'); burst(3400, 0.2 * k, 0.4, 'bandpass'); tone('sine', 120, 38, 0.6 * k, 0.22); };
+const crash = (k) => { if (!play(k > 0.45 ? 'crash' : 'knock', 0.25 + 0.75 * k)) { burst(700, 0.55 * k, 0.28, 'lowpass'); burst(3400, 0.2 * k, 0.4, 'bandpass'); } tone('sine', 120, 38, 0.6 * k, 0.22); };
 function siren(c) { // a few streets away, going somewhere else
   const t = ctx.currentTime, q = place(70, 1), a = Math.random() * 6.28, b = a + (Math.random() < 0.5 ? 1.2 : -1.2), P = (k, r) => [c.x + Math.sin(k) * r, c.z + Math.cos(k) * r], [x0, z0] = P(a, 210), [x1, z1] = P(b, 330), o = osc('triangle', 600, filter('lowpass', 1500, 0.4, q.in));
   q.at(x0, c.y, z0); q.p.positionX.linearRampToValueAtTime(x1, t + 11); q.p.positionZ.linearRampToValueAtTime(z1, t + 11);
@@ -149,7 +169,7 @@ export function chime() { const u = ui(); if (u) [392, 523, 659, 784].forEach((f
 
 function schedule() {
   const { station } = get().settings, S = STATIONS[station];
-  if (!S || ctx.state !== 'running') { nextAt = 0; return; }
+  if (!S?.bpm || ctx.state !== 'running') { nextAt = 0; return; }
   if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.06;
   while (nextAt < ctx.currentTime + 0.14) {
     const i = step % 16, bar = Math.floor(step / 16), at = nextAt, sec = 60 / S.bpm / 4, semi = (n) => 2 ** (n / 12), p = S.prog[Math.floor(bar / 2) % 4], quiet = bar % 16 < 2, fill = bar % 8 === 7 && i > 11;
@@ -168,4 +188,4 @@ function voice(f, drive, vol, len, cut, at) {
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, at + len);
   o.forEach((n) => { n.start(at); n.stop(at + len + 0.02); });
 }
-if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(timer); ctx?.close(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { clearInterval(timer); tune(); ctx?.close(); });

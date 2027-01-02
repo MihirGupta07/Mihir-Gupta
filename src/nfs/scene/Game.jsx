@@ -250,7 +250,7 @@ function blockedAt(x, y, z) {
 const MARKS_2005 = {
   title: { a: 0.66, r: 4.9, h: 0.62, side: 0.75, up: 0.62, roll: 0, fov: 44 },
   main: { a: -0.74, r: 6.5, h: 1.5, side: 0.95, up: 0.3, roll: 0, fov: 42 },
-  settings: { a: -1.05, r: 3.3, h: 0.7, side: -0.35, up: 0.5, roll: 0.1, fov: 40 },
+  settings: { a: -1.05, r: 3.3, h: 0.7, side: -0.35, up: 0.5, roll: 0.1, fov: 40 }, radio: { a: -1.05, r: 3.3, h: 0.7, side: -0.35, up: 0.5, roll: 0.1, fov: 40 },
   cars: { a: -0.82, r: 6.3, h: 1.25, side: 0.5, up: 0.85, roll: 0, fov: 42 },
   showcase: { a: -2.5, r: 5.8, h: 1.3, side: 0, up: 0.6, roll: 0, fov: 42 }, // and from there the player moves it
   low: { a: 0.5, r: 4.6, h: 0.45, side: -1, up: 0.9, roll: -0.3, fov: 46 }, // nose down to the left

@@ -1,0 +1,22 @@
+The recordings in this folder were cut from these, all found on freesound.org and given to the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). No credit is asked for; here it is anyway, with thanks.
+
+Engines
+  six.mp3      Import car revs on Chassis Dyno with Turbo, a Toyota Supra, by editboy23      https://freesound.org/s/496171/
+  muscle.mp3   Big Cam C6 Corvette, by Angel_soto                                            https://freesound.org/s/712593/
+               DynomometerPulls-1700HP, by Ears68                                            https://freesound.org/s/213665/
+               Maserati GranTurismo Switch to Sport Mode and Launch, by myeclecticself       https://freesound.org/s/585215/
+  euro.mp3     the Maserati and the 1700 hp car above
+  exotic.mp3   the Maserati above, and
+               Acceleration of a Sports Car Engine, by florianreichelt                       https://freesound.org/s/457560/
+
+fx.mp3
+  tyres        Chrysler LHS tire squeal 04, by audible-edge                                  https://freesound.org/s/71739/
+  gravel       Tires on Gravel Road 2, by OBXJohn                                            https://freesound.org/s/251662/
+  crashes      Car Crash_EXT and Car Crash_INT, by PauliusI       https://freesound.org/s/346299/  https://freesound.org/s/346300/
+  knocks       Hood Impact, by LPA134                                                        https://freesound.org/s/329516/
+               Collision, by qubodup                                                         https://freesound.org/s/332058/
+  exhaust      Car Antilag, by modusmogulus                                                  https://freesound.org/s/797835/
+
+Changed: cut into short loops and pieces, set to one engine speed each, filtered and levelled.
+The cars in the game are not the cars that were recorded.

@@ -21,7 +21,7 @@ let state = {
   turning: false, // a menu page is fading out
   card: null, // what covers the screen between places: { lines } or { loading: true }
   back: 'menu', // where a dossier, the map or settings returns to
-  screen: null, // sub-screen of a menu: title, settings, cars, showcase
+  screen: null, // sub-screen of a menu: title, settings, radio, cars, showcase
   showing: null, // the car in the yard while one is being chosen
   dossier: null, // { type, id }
   near: null, // place id within reach
@@ -29,6 +29,9 @@ let state = {
   toast: null, // { kicker, title, key }
   miss: null, // the last near miss: { oncoming, chain }
   waypoint: null, // place id
+  song: null, // what a station of tunes.js is playing: { id, title, by, link, len }
+  tuning: null, // on: nothing heard yet. none: nothing came
+  mine: Array.isArray(saved.mine) ? saved.mine : [], // the songs on My Station
   minimap: true,
   tutorial: !saved.tutorialDone,
   found: (saved.found ?? []).filter((id) => placeById[id]),
@@ -54,10 +57,10 @@ export const rig = {
 };
 
 export function save() {
-  const car = rig.road, { found, settings, tutorial } = state;
-  try { localStorage.setItem(SAVE, JSON.stringify({ found, settings, file: mine().file, tutorialDone: !tutorial, car: state.hasSave ? { x: car.x, z: car.z, yaw: car.yaw } : null })); } catch { /* private mode */ }
+  const car = rig.road, { found, settings, tutorial, mine: songs } = state;
+  try { localStorage.setItem(SAVE, JSON.stringify({ found, settings, mine: songs, file: mine().file, tutorialDone: !tutorial, car: state.hasSave ? { x: car.x, z: car.z, yaw: car.yaw } : null })); } catch { /* private mode */ }
 }
-export const setSetting = (k, v) => { set((s) => ({ settings: { ...s.settings, [k]: v } })); save(); };
+export const setSetting = (k, v) => { set((s) => ({ settings: { ...s.settings, [k]: v }, ...(k === 'station' && { song: null, tuning: null }) })); save(); };
 export const pickCar = (id) => { setSetting('car', id); rig.road.spec = mine(); };
 
 // ---------- moving between pages ----------
@@ -112,7 +115,7 @@ export function setWaypoint(id) {
 export function resetGame() {
   try { localStorage.removeItem(SAVE); } catch { /* private mode */ }
   rig.road = makeCar(SPAWN); rig.car = makeCar(YARD); rig.path = null;
-  set({ found: [], waypoint: null, hasSave: false, tutorial: true, settings: DEFAULTS, mode: 'menu', screen: isTouch ? 'steering' : null, near: null });
+  set({ found: [], mine: [], waypoint: null, hasSave: false, tutorial: true, settings: DEFAULTS, mode: 'menu', screen: isTouch ? 'steering' : null, near: null });
 }
 export const listed = PLACES.filter((p) => !p.hidden);
 if (import.meta.env.DEV) window.__nfs = { get, set, rig, drive, turn, cut, toMenu, openPlace, setWaypoint, makeCar };
