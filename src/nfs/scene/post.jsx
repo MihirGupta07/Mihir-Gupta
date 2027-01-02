@@ -137,7 +137,7 @@ class MotionBlurEffect extends Effect {
       if (ahead < 0.2) { box.set(0, 0, 1, 1); break; } // the camera is on the car
       box.set(Math.min(box.x, at.x / 2 + 0.5), Math.min(box.y, at.y / 2 + 0.5), Math.max(box.z, at.x / 2 + 0.5), Math.max(box.w, at.y / 2 + 0.5));
     }
-    const lamps = u('uLamps').value, [l, r] = [-0.52, 0.52].map((side) => at.set(side, 0.8, -2.25).applyMatrix4(carAt).clone()), off = l.distanceTo(this.eye), behind = (this.eye.x - c.x) * Math.sin(c.yaw) + (this.eye.z - c.z) * Math.cos(c.yaw) < -2.5;
+    const lamps = u('uLamps').value, [tx, ty, tz] = rig.tail ?? [0.52, 0.8, -2.25], [l, r] = [-tx, tx].map((side) => at.set(side, ty, tz).applyMatrix4(carAt).clone()), off = l.distanceTo(this.eye), behind = (this.eye.x - c.x) * Math.sin(c.yaw) + (this.eye.z - c.z) * Math.cos(c.yaw) < -2.5;
     u('uLampW').value = behind ? 0.085 / off : 0; if (behind) { l.applyMatrix4(now); r.applyMatrix4(now); lamps.set(l.x / 2 + 0.5, l.y / 2 + 0.5, r.x / 2 + 0.5, r.y / 2 + 0.5); } // seen from behind only
     const close = (rig.traffic ?? []).map((o) => [o, (o.x - c.x) ** 2 + (o.z - c.z) ** 2]).sort((p, q) => p[1] - q[1]);
     for (let i = 0; i < NEAR; i++) {

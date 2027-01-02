@@ -4,6 +4,7 @@ import { soundscape, train } from './life';
 import { FLEET } from './scene/vehicles';
 import { WEATHER } from './weather';
 import { makeEngine } from './engine';
+import { carById } from './garage';
 
 export const STATIONS = [
   { name: 'Overpass 88.1', track: 'Breakbeat', bpm: 132, root: 41.2, // E1
@@ -70,7 +71,7 @@ export function updateAudio(dt) {
   ramp(music.gain, settings.music * (mode === 'driving' || mode === 'menu' ? 0.5 : 0.22), 0.2);
   ramp(wet, rig.tunnel ? 0.55 : 0, 0.15);
   const gas = on ? rig.input.gas : 0, q = sp / 70;
-  eng(c.rpm, gas, sp, c.shift > 0, dt);
+  eng.voice(carById[get().showing ?? settings.car]); eng(c.rpm, gas, sp, c.shift > 0, dt);
   if (on && lastGas > 0.5 && gas < 0.1 && c.rpm > 0.55) for (let i = 0, at = ctx.currentTime + 0.08; i < 2 + Math.random() * 4; i++) { burst(420 + Math.random() * 500, 0.16 + Math.random() * 0.2, 0.05, 'bandpass', sfx, at); at += 0.05 + Math.random() * 0.13; } // unburnt fuel going off in the exhaust
   lastGas = gas;
   const slip = c.grounded && c.paved ? Math.min(1, Math.max(0, c.slip - 0.16) * 2.6) * Math.min(1, sp / 12) : 0, lock = c.grounded && c.braking && sp > 12 ? 0.22 : 0, t = Math.max(slip, lock);

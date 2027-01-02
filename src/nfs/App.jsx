@@ -48,7 +48,7 @@ function useControls() {
       if (e.code === 'Escape') {
         if (mode === 'dossier') { click(); goBack(); }
         else if (mode === 'map') document.querySelector('[data-key=Esc]')?.click();
-        else if (screen) { click(); openScreen(null); }
+        else if (screen) { click(); openScreen(screen === 'showcase' ? 'cars' : null); }
         else if (mode === 'paused') { click(); set({ mode: 'driving' }); }
       } else if (e.code === 'Tab' && mode === 'map') { e.preventDefault(); set({ mode: 'driving', mapFrom: null }); }
       else if (e.code === 'KeyQ') document.querySelector('[data-key=Q]')?.click();

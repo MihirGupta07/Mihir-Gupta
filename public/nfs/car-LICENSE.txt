@@ -1,6 +1,26 @@
-car.glb is adapted from "2005 BMW M3 E46 GTR - NFS Most Wanted" by Ddiaz Design
-https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63
-Licensed CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/
+The cars are adapted from these models on Sketchfab.
 
-Changes: parts regrouped, simplified and compressed; manufacturer logos removed.
-This adapted file is shared under the same licence. Non-commercial use only.
+CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). The adapted files are shared under the same licence. Non-commercial use only.
+- car.glb: "2005 BMW M3 E46 GTR - NFS Most Wanted" by Ddiaz Design
+  https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63
+- cars/skyline.glb: "1999 Nissan Skyline GTR R34 C-West  2F2F" by Ddiaz Design
+  https://sketchfab.com/3d-models/1999-nissan-skyline-gtr-r34-c-west-2f2f-38247650e5b94f2ea28e2638dce5572a
+- cars/murcielago.glb: "2009 Lamborghini Murciélago LB★WORKS Body Kit" by Ddiaz Design
+  https://sketchfab.com/3d-models/2009-lamborghini-murcielago-lbworks-body-kit-fb4bc2274365400e8f6932c7708fb039
+- cars/hellcat.glb: "2015 Dodge Challenger SRT Hellcat LB★WORKS" by Ddiaz Design
+  https://sketchfab.com/3d-models/2015-dodge-challenger-srt-hellcat-lbworks-1d07da39e8fd4700a2d9a49949bcfd1e
+- cars/sf90.glb: "2020 Ferrari SF90 Stradale" by Ddiaz Design
+  https://sketchfab.com/3d-models/2020-ferrari-sf90-stradale-4f29eca908de4facbac3ed6f9519c585
+- cars/m2.glb: "2026 ZACOE BMW G87 M2 Widebody Carbon Fiber Kit" by Ddiaz Design
+  https://sketchfab.com/3d-models/2026-zacoe-bmw-g87-m2-widebody-carbon-fiber-kit-d15e7b05cd7543b19b36bdcbc5f27b59
+- cars/f40.glb: "LB-Works Ferrari F40 | www.vecarz.com" by vecarz
+  https://sketchfab.com/3d-models/lb-works-ferrari-f40-wwwvecarzcom-011cad3526e945799d6e98dde6390182
+
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- cars/corvette.glb: "Cross Corvette NFS MW" by memoov
+  https://sketchfab.com/3d-models/cross-corvette-nfs-mw-8e59629eea7749c5b3c94bad783fd9f5
+- cars/gtr.glb: "Nissan GTR Legendary NFS | www.vecarz.com" by vecarz
+  https://sketchfab.com/3d-models/nissan-gtr-legendary-nfs-wwwvecarzcom-4d04ed9ddbe0489ba0cec3d2a4952c75
+
+Changes to all of them: parts regrouped, scaled to real size, simplified and compressed; parts that cannot be seen, number plates and most maker badges removed.
+Car and maker names are used only to say what each model shows.

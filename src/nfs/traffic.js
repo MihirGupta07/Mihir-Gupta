@@ -1,7 +1,7 @@
 // Traffic: each vehicle follows a lane on the road graph, minds what is ahead, gives way at junctions and gets round what is stuck.
 // Close to you it is steered every step. Further off it thinks less often and runs along its lane as if on rails.
 import { adj, edges, roads, pointOnEdge, signals, greenNS, amber, nearestEdge, rng, solidsNear, canEnter, districtAt, kerbside, PARK } from './city.js';
-import { bounce, CIRCLES, RADIUS } from './physics.js';
+import { bounce, CIRCLES, halfWidth } from './physics.js';
 import { crossings, afoot } from './life.js';
 import { FLEET } from './scene/vehicles.js';
 
@@ -212,7 +212,7 @@ export function stepTraffic(all, car, time, dt) {
   }
 }
 function hitCar(v, car) {
-  const r = RADIUS + v.W / 2 + 0.06;
+  const r = halfWidth(car) + v.W / 2 + 0.06;
   for (const a of CIRCLES) for (const b of along(v)) {
     const ox = Math.sin(car.yaw) * a, oz = Math.cos(car.yaw) * a;
     const dx = car.x + ox - v.x - Math.sin(v.yaw) * b, dz = car.z + oz - v.z - Math.cos(v.yaw) * b, d = Math.hypot(dx, dz) || 1;

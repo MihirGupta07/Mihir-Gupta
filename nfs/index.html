@@ -15,7 +15,7 @@
     <meta name="description" content="Drive around a small open city and find Mihir Gupta's projects, career and contact details parked inside it. Built in the browser with React and Three.js." />
     <meta name="author" content="Mihir Gupta" />
     <link rel="canonical" href="https://mihirgupta.dev/nfs" />
-    <link rel="preload" href="/nfs/car.glb?v=3" as="fetch" crossorigin />
+    <script>/* the chosen car, on its way before the game has started */ var f; try { f = JSON.parse(localStorage.getItem('mg-nfs')).file; } catch (e) { /* first visit */ } document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: '', href: '/nfs/' + (f || 'car.glb?v=3') }));</script>
     <link rel="preload" href="/nfs/street.bin?v=1" as="fetch" crossorigin />
     <link rel="preload" href="/nfs/street.webp?v=1" as="image" crossorigin />
     <link rel="preload" href="/nfs-ads.webp" as="image" />

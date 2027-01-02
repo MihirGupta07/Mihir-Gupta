@@ -6,7 +6,7 @@ Audited 2026-12-31 at commit a83b2ef, from the code and from screenshots of the 
 
 ## 1. How the world is built
 
-Nearly everything is generated at load. The downloaded 3D assets are the hero car (`public/nfs/car.glb`) and the street models (section 24). Poster images are the portfolio's own project screenshots.
+Nearly everything is generated at load. The downloaded 3D assets are the nine cars to drive (section 25) and the street models (section 24). Poster images are the portfolio's own project screenshots.
 
 | System | Where | How it works | Kind |
 |---|---|---|---|
@@ -376,3 +376,16 @@ Ten vehicles, and the signs, lamps, traffic lights, power poles, billboards, bin
 Changed the files? Raise `?v=` in `scene/shading.js` and `nfs/index.html`, or visitors keep the old ones.
 
 Check: `node scripts/test-nfs-models.mjs`.
+
+## 25. Choosing a car
+
+Main menu, **Select Car**. Nine cars from Sketchfab: the M3 GTR, which was there already, and eight more. Credits are in the menus and in `public/nfs/car-LICENSE.txt`: keep both if you change them. Six of the eight, and the M3, are CC BY-NC-SA: no commercial use.
+
+- **The screen** (`ui/Cars.jsx`) follows videos of the 2005 game: a still camera on the yard, the class at the left with its up and down arrows, the name between gold chevrons, a count, three segmented bars, and an empty yard for a moment between two cars. Left and right go through the cars, up and down through the classes, Enter takes one, Esc leaves without. 3 is the showcase: arrows or a drag move the camera, 9 and 0 or the wheel zoom. On a phone: swipe, or tap the arrows. Unlike the game, makers are named in plain lettering, not with their badges.
+- **`garage.js`** is the list. `top`, `accel` and `grip` multiply the M3's figures in `physics.js`, and are what the bars show. The M3 is 1, 1, 1, and drives exactly as before. `wide` widens the car for collisions; `cyl`, `rough` and `red` are for the engine sound; `plate`, `tips` and `tail` are where the number plate, flames and light trails go. Delete a line and the car is gone, along with its file.
+- **The files** in `public/nfs/cars/` have the same parts and material names as `car.glb`, 40,000 to 78,000 triangles and about 1 MB each, and carry their wheel positions and nose in the scene's `extras`. Only the chosen car is fetched at the start. In the menu its neighbours are fetched ahead, and four are kept in memory. A car that leaves the yard is taken off the graphics card.
+- **The choice** is saved with the settings, so "Reset" in Options brings back the M3.
+
+Changed a file? Raise `?v=` in `garage.js`, or visitors keep the old one.
+
+Check: `node scripts/test-nfs-cars.mjs`.

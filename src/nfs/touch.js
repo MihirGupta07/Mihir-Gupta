@@ -7,6 +7,7 @@ export const installed = is('(display-mode: standalone)') || is('(display-mode: 
 // Held upright, the whole game is turned a quarter clockwise by nfs.css, so "across the game" is down the glass
 export const sideways = () => isTouch && is('(orientation: portrait)');
 export const gameX = (e) => (sideways() ? e.clientY : e.clientX);
+export const gameY = (e) => (sideways() ? -e.clientX : e.clientY);
 export const gameSpan = (el) => { const b = el.getBoundingClientRect(); return sideways() ? [b.top, b.height] : [b.left, b.width]; };
 
 const curve = (x, dead, bend) => { const a = Math.min(1, Math.abs(x)); return a <= dead ? 0 : -Math.sign(x) * ((a - dead) / (1 - dead)) ** bend; };

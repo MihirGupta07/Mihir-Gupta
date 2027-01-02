@@ -11,12 +11,13 @@ export const CFG = {
   drift: { angle: 0.75, hand: 1.05, slow: 0.15, turn: 4, settle: 1.5, catch: 4.2, most: 3, tyre: 17.5, regrip: 34, cost: 0.4, from: 9, hold: 0.13 }, // see stepCar. Angles in radians, tyre and regrip in m/s²
   offroadTop: 26,
 };
+const STOCK = { top: 1, accel: 1, grip: 1, wide: 0 }; // what garage.js multiplies. The M3 is exactly this
 const SHIFT = [0, 17, 29, 41, 53, 63, 200]; // m/s at which each gear runs out
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function makeCar({ x, z, yaw }) {
+export function makeCar({ x, z, yaw }, spec = STOCK) {
   return {
-    x, z, yaw, y: ground(x, z, 50).y, vx: 0, vz: 0, vy: 0, yawRate: 0, steer: 0,
+    spec, x, z, yaw, y: ground(x, z, 50).y, vx: 0, vz: 0, vy: 0, yawRate: 0, steer: 0,
     vf: 0, vr: 0, ax: 0, gear: 1, rpm: 0.15, shift: 0, nitro: 1, boosting: false, slide: 0, slip: 0,
     pitch: 0, roll: 0, grounded: true, road: null, braking: false, hand: false,
     hit: 0, stuck: 0, landed: 0, wheel: 0,
@@ -38,16 +39,17 @@ export function bounce(c, nx, nz, depth, px, pz, e = 0.25) {
 }
 
 export const CIRCLES = [-1.45, 0, 1.45]; // collision circles along the body
-export const RADIUS = 0.98;
+const RADIUS = 0.98;
+export const halfWidth = (c) => RADIUS + (c.spec?.wide ?? 0);
 
 // One circle of the car against an upright box
 export function hitBox(c, b, ox, oz) {
   const px = c.x + ox - b.x, pz = c.z + oz - b.z, bc = Math.cos(b.yaw), bs = Math.sin(b.yaw);
   const lx = px * bc - pz * bs, lz = px * bs + pz * bc, hw = b.w / 2, hd = b.d / 2;
-  let nx = lx - clamp(lx, -hw, hw), nz = lz - clamp(lz, -hd, hd), d = Math.hypot(nx, nz);
-  if (d >= RADIUS) return;
+  let nx = lx - clamp(lx, -hw, hw), nz = lz - clamp(lz, -hd, hd), d = Math.hypot(nx, nz); const R = halfWidth(c);
+  if (d >= R) return;
   if (d > 1e-6) { nx /= d; nz /= d; } else if (hw - Math.abs(lx) < hd - Math.abs(lz)) { nx = Math.sign(lx) || 1; nz = 0; d = -(hw - Math.abs(lx)); } else { nx = 0; nz = Math.sign(lz) || 1; d = -(hd - Math.abs(lz)); }
-  bounce(c, nx * bc + nz * bs, -nx * bs + nz * bc, RADIUS - d, ox, oz);
+  bounce(c, nx * bc + nz * bs, -nx * bs + nz * bc, R - d, ox, oz);
 }
 
 export function stepCar(c, input, dt) {
@@ -55,7 +57,7 @@ export function stepCar(c, input, dt) {
   const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
   let vf = c.vx * sin + c.vz * cos, vr = -c.vx * cos + c.vz * sin;
   const speed = Math.hypot(vf, vr), before = vf, was = Math.atan2(vr, vf); // was: angle between the nose and where the car is going, positive in a left-hand drift
-  const off = c.grounded && !c.paved;
+  const off = c.grounded && !c.paved, M = c.spec;
 
   // engine, brakes, nitrous
   const gas = clamp(input.gas, 0, 1), brk = clamp(input.brake, 0, 1);
@@ -65,9 +67,9 @@ export function stepCar(c, input, dt) {
   c.braking = brk > 0 && vf > 0.5;
   c.hand = !!input.hand;
   if (c.grounded) {
-    const top = off ? CFG.offroadTop : c.boosting ? CFG.nitroTop : CFG.top;
+    const top = off ? CFG.offroadTop : (c.boosting ? CFG.nitroTop : CFG.top) * M.top;
     if (gas && vf > -0.5) {
-      const pull = (CFG.accel + (c.boosting ? CFG.nitroAccel : 0)) * (1 - (vf / top) ** 3);
+      const pull = (CFG.accel * M.accel + (c.boosting ? CFG.nitroAccel : 0)) * (1 - (vf / top) ** 3);
       vf += (pull < 0 ? Math.max(pull, off ? -9 : -4) : pull * (c.shift > 0 ? 0.25 : 1)) * gas * dt;
     } else if (gas) vf += CFG.brake * dt;
     if (brk) vf = vf > 0.5 ? Math.max(0, vf - CFG.brake * brk * dt) : vf > -CFG.reverse ? vf - 6 * brk * dt : vf;
@@ -84,10 +86,10 @@ export function stepCar(c, input, dt) {
   const D = CFG.drift, sliding = (c.hand && speed > 6) || (c.slide > 0.4 && gas && speed > D.from && c.slip > D.hold) ? 1 : 0;
   c.slide += (sliding - c.slide) * (1 - Math.exp(-(sliding ? 12 : 3.2) * dt));
   if (c.grounded) {
-    const cap = (CFG.latG + (CFG.latGSlide - CFG.latG) * c.slide) / Math.max(Math.abs(vf), 4);
+    const cap = ((CFG.latG + (CFG.latGSlide - CFG.latG) * c.slide) * M.grip) / Math.max(Math.abs(vf), 4);
     let want = clamp((vf * Math.tan(c.steer * lock * (1 + c.slide * 0.9))) / CFG.wheelbase, -cap, cap);
     // tyres pull sideways in proportion to the slip, up to a limit; sliding tyres have a lower one
-    const hold = off ? 0.55 : 1, most = (D.regrip + (D.tyre - D.regrip) * c.slide) * hold * dt, scrub = clamp(vr * (1 - Math.exp(-CFG.grip * hold * dt)), -most, most);
+    const hold = off ? 0.55 : 1, most = (D.regrip + (D.tyre - D.regrip) * c.slide) * M.grip * hold * dt, scrub = clamp(vr * (1 - Math.exp(-CFG.grip * hold * dt)), -most, most);
     // scrubbing costs speed. Next to nothing of it is lost in a light slide, more in a deep one, and never less than nothing: no slide may beat driving straight
     const deep = Math.min(1.2, Math.abs(vr) / Math.max(Math.abs(vf), 1));
     vf += Math.sign(vf) * Math.abs(scrub) * deep * (1 - D.cost * deep) * c.slide;
@@ -111,7 +113,7 @@ export function stepCar(c, input, dt) {
   c.hit = Math.max(0, c.hit - 60 * dt);
   for (const o of CIRCLES) {
     const ox = s2 * o, oz = c2 * o;
-    walls(c.x + ox, c.z + oz, c.y, RADIUS, (nx, nz, d) => bounce(c, nx, nz, d, ox, oz, 0.12));
+    walls(c.x + ox, c.z + oz, c.y, halfWidth(c), (nx, nz, d) => bounce(c, nx, nz, d, ox, oz, 0.12));
     for (const b of solidsNear(c.x + ox, c.z + oz)) {
       if (c.y > b.y + b.h || c.y + 1.4 < b.y) continue; // over it, or under it
       hitBox(c, b, ox, oz);
@@ -149,9 +151,9 @@ export function stepCar(c, input, dt) {
   const v = Math.abs(c.vf);
   if (c.vf < -0.5) c.gear = 0;
   else if (c.gear < 1) c.gear = 1;
-  else if (c.gear < 6 && v > SHIFT[c.gear]) { c.gear++; c.shift = 0.16; }
-  else if (c.gear > 1 && v < SHIFT[c.gear - 1] * 0.82) c.gear--;
-  const hi = c.gear === 0 ? CFG.reverse : c.gear === 6 ? CFG.nitroTop : SHIFT[c.gear];
+  else if (c.gear < 6 && v > SHIFT[c.gear] * M.top) { c.gear++; c.shift = 0.16; }
+  else if (c.gear > 1 && v < SHIFT[c.gear - 1] * M.top * 0.82) c.gear--;
+  const hi = c.gear === 0 ? CFG.reverse : (c.gear === 6 ? CFG.nitroTop : SHIFT[c.gear]) * M.top;
   const rev = clamp(0.14 + 0.84 * (v / hi) ** 0.9 + (gas && v < 3 ? 0.35 : 0), 0.14, 1);
   c.rpm += (rev - c.rpm) * (1 - Math.exp(-13 * dt));
 
@@ -168,7 +170,7 @@ export function resetCar(c) {
   const { edge, i } = nearestEdge(c.x, c.z), r = roads[edge.road], p = r.samples[i];
   const q = Math.sin(c.yaw) * p.tx + Math.cos(c.yaw) * p.tz >= 0 ? 1 : -1, off = r.hw * 0.45;
   const nitro = c.nitro;
-  Object.assign(c, makeCar({ x: p.x - p.tz * q * off, z: p.z + p.tx * q * off, yaw: Math.atan2(p.tx * q, p.tz * q) }), { nitro });
+  Object.assign(c, makeCar({ x: p.x - p.tz * q * off, z: p.z + p.tx * q * off, yaw: Math.atan2(p.tx * q, p.tz * q) }, c.spec), { nitro });
   c.y = p.y;
 }
 export const roadName = (c) => c.road?.name ?? roadsNear(c.x, c.z)[0]?.road.name ?? '';

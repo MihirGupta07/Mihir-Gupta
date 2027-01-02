@@ -128,8 +128,9 @@ function Tyres() {
     const skid = driving && c.grounded && sp > 5 && (c.slip > 0.2 || c.hand || (c.braking && sp > 16)) ? Math.min(1, c.slip * 2 + 0.35) : 0, dust = driving && c.grounded && !c.paved && sp > 7;
     rig.skid = skid;
     const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), pos = s.g.attributes.position;
-    [0.78, -0.78].forEach((o, i) => {
-      const at = [c.x - sn * 1.36 - cs * o, c.y + 0.03, c.z - cs * 1.36 + sn * o];
+    const [ax, , az] = rig.axle ?? [0.78, 0, -1.36];
+    [ax, -ax].forEach((o, i) => {
+      const at = [c.x + sn * az - cs * o, c.y + 0.03, c.z + cs * az + sn * o];
       if (skid && c.paved) {
         const l = s.last[i];
         if (l && Math.hypot(at[0] - l[0], at[2] - l[2]) > 0.25) {
@@ -139,17 +140,17 @@ function Tyres() {
         } else if (!l) s.last[i] = at;
       } else s.last[i] = null;
     });
-    const burn = rig.front; s.pm.uniforms.uLow.value = +burn; // the menus' car stands in its own smoke
+    const burn = rig.front, near = get().screen === 'showcase'; s.pm.uniforms.uLow.value = +burn; s.veil = damp(s.veil ?? 1, near ? 0 : 1, 7, dt); // the menus' car stands in its own smoke, which clears when the camera walks round it
     s.acc += dt * ((skid && c.slip > 0.24) || dust ? 60 : burn ? 26 : 0);
     while (s.acc > 1) {
-      s.acc--; const q = s.puffs[s.k = (s.k + 1) % PUFFS], o = s.k % 2 ? 0.78 : -0.78;
+      s.acc--; const q = s.puffs[s.k = (s.k + 1) % PUFFS], o = s.k % 2 ? ax : -ax;
       if (burn) { const far = Math.random(), wide = (Math.random() - 0.5) * 16; Object.assign(q, { x: c.x - sn * (2.8 + far * 5) + cs * (1 + wide), y: c.y + 0.5, z: c.z - cs * (2.8 + far * 5) - sn * (1 + wide), vx: cs * 0.5, vz: -sn * 0.5, life: 1, k: 0.2, dust: false, slow: 0.28 }); continue; }
       Object.assign(q, { x: c.x - sn * 1.5 - cs * o, y: c.y + 0.25, z: c.z - cs * 1.5 + sn * o, vx: c.vx * 0.12 + Math.random() - 0.5, vz: c.vz * 0.12 + Math.random() - 0.5, life: 1, k: dust ? 0.3 : 0.12 + skid * 0.16, dust, slow: 0 });
     }
     const { position, look, tint } = s.p.attributes;
     s.puffs.forEach((q, i) => {
       if (q.life > 0) { q.life -= dt * (q.slow || 0.9); q.x += q.vx * dt; q.z += q.vz * dt; q.y += dt * (q.slow ? 0.12 : 0.9); position.setXYZ(i, q.x, q.y, q.z); q.dust ? tint.setXYZ(i, 0.55, 0.43, 0.27) : tint.setXYZ(i, 0.82, 0.78, 0.72); }
-      look.setXY(i, q.slow ? 3 + (1 - q.life) * 3 : 0.6 + (1 - q.life) * 2.8, (q.slow ? Math.sin(Math.PI * Math.min(1, Math.max(0, q.life))) : Math.max(0, q.life) ** 1.4) * (q.k ?? 0));
+      look.setXY(i, q.slow ? 3 + (1 - q.life) * 3 : 0.6 + (1 - q.life) * 2.8, (q.slow ? Math.sin(Math.PI * Math.min(1, Math.max(0, q.life))) : Math.max(0, q.life) ** 1.4) * (q.k ?? 0) * (q.slow ? s.veil : 1));
     });
     position.needsUpdate = look.needsUpdate = tint.needsUpdate = true;
   });
@@ -209,7 +210,7 @@ function Loop() {
     camPose(camera, cam.current, c, s, dt, state.clock.elapsedTime);
     U.uTime.value = state.clock.elapsedTime;
     const w = WEATHER[s.settings.weather] ?? WEATHER.sun, hs = Math.sin(c.yaw), hc = Math.cos(c.yaw);
-    U.uHead.value.set(c.x + hs * 2.1, c.y + 0.62, c.z + hc * 2.1); U.uHeadDir.value.set(hs, 0, hc); U.uFloor.value = c.y;
+    const nose = (rig.nose ?? 2.2) - 0.1; U.uHead.value.set(c.x + hs * nose, c.y + 0.62, c.z + hc * nose); U.uHeadDir.value.set(hs, 0, hc); U.uFloor.value = c.y;
     U.uBeam.value = damp(U.uBeam.value, rig.tunnel ? 1.3 : w.beam, 4, dt); U.uTail.value = damp(U.uTail.value, (c.braking || c.hand ? 1.5 : 0.18) * (0.45 + U.uBeam.value * 0.6), 18, dt);
     camera.updateMatrixWorld();
     const sun = sunRef.light, eye2 = sun?.castShadow && sun.shadow.camera; // cells whose shadows could reach us stay in
@@ -248,17 +249,28 @@ const MARKS_2005 = {
   title: { a: 0.66, r: 4.9, h: 0.62, side: 0.75, up: 0.62, roll: 0, fov: 44 },
   main: { a: -0.74, r: 6.5, h: 1.5, side: 0.95, up: 0.3, roll: 0, fov: 42 },
   settings: { a: -1.05, r: 3.3, h: 0.7, side: -0.35, up: 0.5, roll: 0.1, fov: 40 },
+  cars: { a: -0.82, r: 6.3, h: 1.25, side: 0.5, up: 0.85, roll: 0, fov: 42 },
+  showcase: { a: -2.5, r: 5.8, h: 1.3, side: 0, up: 0.6, roll: 0, fov: 42 }, // and from there the player moves it
   low: { a: 0.5, r: 4.6, h: 0.45, side: -1, up: 0.9, roll: -0.3, fov: 46 }, // nose down to the left
   tail: { a: 2.55, r: 5.6, h: 1.2, side: 1.2, up: 0.8, roll: 0.08, fov: 42 },
   flank: { a: -1.5, r: 5, h: 0.8, side: 0.9, up: 0.9, roll: 0.34, fov: 46 }, // the whole car on a slope
 };
 const PAGE_MARK = { profile: 'tail', blacklist: 'low', project: 'low', career: 'flank', rapsheet: 'flank', resume: 'tail', contact: 'tail' };
+// The showcase: arrows, or a drag, take the camera round the car and up, 9 and 0 in and out. It stops short of anything solid
+function show(to, c, dt) {
+  const w = rig.show, on = (k) => +w.keys.has(k);
+  w.a += (on('ArrowRight') - on('ArrowLeft')) * 1.7 * dt; w.h = clamp(w.h + (on('ArrowUp') - on('ArrowDown')) * 1.6 * dt, -0.95, 2.2); w.z = clamp(w.z + (on('Digit0') - on('Digit9')) * 0.6 * dt, 0.6, 1.25);
+  to.a += w.a; to.h += w.h; to.r *= w.z;
+  const a = c.yaw + to.a; let r = 2.8; while (r < to.r && !blockedAt(c.x + Math.sin(a) * (r + 0.4), c.y + to.h, c.z + Math.cos(a) * (r + 0.4))) r += 0.2;
+  to.r = Math.min(r, to.r);
+}
 function camPose(camera, k, c, s, dt, time) {
   const speed = Math.hypot(c.vx, c.vz), calm = s.settings.reduced, fast = calm ? 0 : clamp(speed / 67, 0, 1.15) ** 1.4;
   let fov = 62;
   rig.front = s.mode === 'menu' || s.mode === 'boot' || (s.mode === 'dossier' && s.back === 'menu');
   if (rig.front) { // held still on its mark; a new page sends it round to another in a third of a second
-    const to = MARKS_2005[s.mode === 'dossier' ? PAGE_MARK[s.dossier?.type] ?? 'low' : s.screen ?? (s.mode === 'boot' ? 'title' : 'main')], m = (k.mark ??= { ...to });
+    const to = { ...MARKS_2005[s.mode === 'dossier' ? PAGE_MARK[s.dossier?.type] ?? 'low' : s.screen ?? (s.mode === 'boot' ? 'title' : 'main')] }, m = (k.mark ??= { ...to });
+    if (s.screen === 'showcase') show(to, c, dt); else if (s.screen === 'cars') m.a = to.a + angle(m.a - to.a); // back by the short way round
     for (const key in to) m[key] = k.ready || calm ? to[key] : damp(m[key], to[key], 11, dt);
     const a = c.yaw + m.a + (calm ? 0 : Math.sin(time * 0.21) * 0.012);
     eye.set(c.x + Math.sin(a) * m.r, c.y + m.h, c.z + Math.cos(a) * m.r);
@@ -305,7 +317,7 @@ function camPose(camera, k, c, s, dt, time) {
 
 function Shadow() { // soft contact shadow, also what grounds the car when shadow maps are off
   const ref = useRef(), map = useMemo(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 18, 64, 64, 62); r.addColorStop(0, 'rgba(0,0,0,.8)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); }, []);
-  useFrame(() => { const c = rig.car, y = ground(c.x, c.z, c.y).y; ref.current.position.set(c.x, y + 0.05, c.z); ref.current.rotation.set(c.pitch, c.yaw, c.roll, 'YXZ'); });
+  useFrame(() => { const c = rig.car, y = ground(c.x, c.z, c.y).y; ref.current.position.set(c.x, y + 0.05, c.z); ref.current.visible = !(get().showing && !rig.lite); ref.current.rotation.set(c.pitch, c.yaw, c.roll, 'YXZ'); });
   return <group ref={ref}><mesh rotation-x={-Math.PI / 2}><planeGeometry args={[2.7, 5.5]} /><meshBasicMaterial map={map} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-16} polygonOffsetUnits={-32} /></mesh></group>;
 }
 // What one whole frame costs, mirrors, shadows and effects included, for the performance panel. In development it always runs, and adds __nfs.rig.cost
@@ -327,7 +339,7 @@ const Meter = () => {
 };
 // Shaders are built for the kind of surface they draw to. Because of the effects that is an off-screen one, so point at one before anything is built
 // (SoftShadows builds the lot as it starts) or every shader is built twice.
-const Aim = ({ at }) => { const gl = useThree((s) => s.gl); useEffect(() => { gl.setRenderTarget(at); }, [gl, at]); return null; };
+const Aim = ({ at }) => { const gl = useThree((s) => s.gl); useEffect(() => { gl.setRenderTarget(rig.target = at); }, [gl, at]); return null; };
 // The graphics card builds the shaders side by side while the page stays free, and nothing is drawn until they and the car are ready. Eight seconds at most.
 function Warm({ at, done }) {
   const { gl, scene, camera } = useThree();

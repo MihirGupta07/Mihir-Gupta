@@ -5,6 +5,7 @@ import { WEATHER } from '../weather';
 import { click, confirm, startAudio, STATIONS } from '../audio';
 import { Gothic, Blot, Smear, Tag, Logo, Icon } from './Ink';
 import { Steering } from './Touch';
+import Cars from './Cars';
 import { startTilt } from '../controls';
 import { isTouch, canFill, installed, gameX, gameSpan } from '../touch';
 
@@ -38,10 +39,10 @@ const Plate = ({ name, hints }) => (
   <div className="plate page"><Smear /><p>{name}</p><div className="hints"><Hints list={hints} /></div></div>
 );
 export const Hints = ({ list }) => list.filter(Boolean).map(([k, label, go]) => (typeof go === 'string'
-  ? <a key={k} href={go} data-key={k}><kbd>{k}</kbd>{label}</a> : <button key={k} data-key={k} onClick={go}><kbd>{k}</kbd>{label}</button>));
+  ? <a key={k} href={go} data-key={k}><kbd>{k}</kbd>{label}</a> : !go ? <span key={k} data-key={k}><kbd>{k}</kbd>{label}</span> : <button key={k} data-key={k} onClick={go}><kbd>{k}</kbd>{label}</button>));
 const accept = () => { const el = document.querySelector('.dock .on'); el?.click(); };
 
-const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or BMW. Car adapted from <a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-gtr-nfs-most-wanted-2999936a393340c0a389c6bd31961a63" target="_blank" rel="noreferrer">a model by Ddiaz Design</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">CC BY-NC-SA</a>. Traffic and street models by Daniel Zhabotinsky, FrodoUndead, VR.Space, KMB3D, sergeilihandristov, Jotrain Models, Just8, chrisg4919, txnomod and R3indeer: <a href="/nfs/street-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY</a>.</p>;
+const Credits = () => <p className="foot">A fan-made homage, not affiliated with EA or any car maker. Cars adapted from models by Ddiaz Design, vecarz and memoov: <a href="/nfs/car-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY-NC-SA and CC BY</a>. Traffic and street models by Daniel Zhabotinsky, FrodoUndead, VR.Space, KMB3D, sergeilihandristov, Jotrain Models, Just8, chrisg4919, txnomod and R3indeer: <a href="/nfs/street-LICENSE.txt" target="_blank" rel="noreferrer">full list, CC BY</a>.</p>;
 export async function begin() {
   startAudio(); confirm(); const { steering } = get().settings;
   openScreen(isTouch && (!steering || (steering === 'tilt' && !(await startTilt()))) ? 'steering' : null); // the sensor has to be asked for on every visit, from a tap
@@ -61,6 +62,7 @@ export function MainMenu({ canDrive, why }) {
   const screen = useGame((s) => s.screen), hasSave = useGame((s) => s.hasSave), found = useGame((s) => s.found), seen = found.filter((id) => listed.some((p) => p.id === id)).length;
   if (screen === 'title') return <Title />;
   if (screen === 'steering') return <Steering />;
+  if (screen === 'cars' || screen === 'showcase') return <Cars />;
   if (screen) return <Options />;
   const where = () => { const d = DISTRICTS[districtAt(rig.road.x, rig.road.z)]; return d ? d.name : 'Rockport'; };
   return (
@@ -70,6 +72,7 @@ export function MainMenu({ canDrive, why }) {
       <Dock title="main menu" items={[
         canDrive && hasSave && ['Continue', 'continue', () => cut({ lines: ['Back on the road...', `...in ${where()}`] }, () => drive(false))],
         canDrive && ['Free Roam', 'roam', () => cut({ lines: ['Day one...', '...entering Rockport'] }, () => drive(true))],
+        canDrive && ['Select Car', 'cars', () => openScreen('cars')],
         ['Driver Profile', 'profile', () => openDossier('profile')], ['Blacklist: Projects', 'blacklist', () => openDossier('blacklist')], ['Career', 'career', () => openDossier('career')],
         ['Rap Sheet', 'rapsheet', () => openDossier('rapsheet')], ['Résumé', 'resume', () => openDossier('resume')], ['Contact', 'contact', () => openDossier('contact')], ['Options', 'settings', () => openScreen('settings')],
       ]} />
